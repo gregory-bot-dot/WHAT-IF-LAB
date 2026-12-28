@@ -69,9 +69,29 @@ function renderDetail(id){
 }
 function renderProjects(){
  const projects=normalizeProjects(readStore()).projects.filter(project=>!project.archived);
- workspace.innerHTML=header("ESPACE DE PRODUCTION","Mes projets",projects.length+" projet(s) sauvegardé(s) sur cet appareil.")+`<div class="library-grid">${projects.length?projects.map(project=>{const idea=getIdea(project.ideaId);return `<article class="project-card"><span class="project-status">${esc(project.status)}</span><h3>${esc(project.title)}</h3><p>${esc(idea?.hook||"Projet personnel")}</p><label class="detail-label" for="status-${esc(project.id)}">AVANCEMENT</label><select id="status-${esc(project.id)}" data-status="${esc(project.id)}"><option ${project.status==="À explorer"?"selected":""}>À explorer</option><option ${project.status==="Recherche"?"selected":""}>Recherche</option><option ${project.status==="Scénario"?"selected":""}>Scénario</option><option ${project.status==="Storyboard"?"selected":""}>Storyboard</option><option ${project.status==="Prêt à produire"?"selected":""}>Prêt à produire</option></select><div class="card-actions"><button class="small-button primary" data-research-project="${esc(project.id)}">Recherche documentaire</button><button class="small-button" data-project-history="${esc(project.id)}">Historique</button><button class="small-button" data-save-version="${esc(project.id)}">Créer version</button><button class="small-button" data-show-versions="${esc(project.id)}">Versions (${(project.versions||[]).length})</button><button class="small-button" data-export-project="${esc(project.id)}">Exporter</button><button class="small-button" data-archive-project="${esc(project.id)}">Archiver</button><button class="small-button" data-detail="${esc(project.ideaId)}">Voir l'idée</button><button class="small-button" data-delete-project="${esc(project.id)}">Supprimer</button></div></article>`;}).join(""):`<div class="empty-state">Aucun projet pour le moment.<br>Ouvre une fiche idée et choisis « Créer un projet ».</div>`}</div>`;
+ workspace.innerHTML=header("ESPACE DE PRODUCTION","Mes projets",projects.length+" projet(s) sauvegardé(s) sur cet appareil.")+`<div class="card-actions"><button class="small-button primary" data-import-project="true">Importer un projet JSON</button><input id="project-import-file" type="file" accept=".json,application/json" hidden></div><div class="library-grid">${projects.length?projects.map(project=>{const idea=getIdea(project.ideaId);return `<article class="project-card"><span class="project-status">${esc(project.status)}</span><h3>${esc(project.title)}</h3><p>${esc(idea?.hook||"Projet personnel")}</p><label class="detail-label" for="status-${esc(project.id)}">AVANCEMENT</label><select id="status-${esc(project.id)}" data-status="${esc(project.id)}"><option ${project.status==="À explorer"?"selected":""}>À explorer</option><option ${project.status==="Recherche"?"selected":""}>Recherche</option><option ${project.status==="Scénario"?"selected":""}>Scénario</option><option ${project.status==="Storyboard"?"selected":""}>Storyboard</option><option ${project.status==="Prêt à produire"?"selected":""}>Prêt à produire</option></select><div class="card-actions"><button class="small-button primary" data-research-project="${esc(project.id)}">Recherche documentaire</button><button class="small-button" data-project-history="${esc(project.id)}">Historique</button><button class="small-button" data-save-version="${esc(project.id)}">Créer version</button><button class="small-button" data-show-versions="${esc(project.id)}">Versions (${(project.versions||[]).length})</button><button class="small-button" data-export-project="${esc(project.id)}">Exporter</button><button class="small-button" data-archive-project="${esc(project.id)}">Archiver</button><button class="small-button" data-detail="${esc(project.ideaId)}">Voir l'idée</button><button class="small-button" data-delete-project="${esc(project.id)}">Supprimer</button></div></article>`;}).join(""):`<div class="empty-state">Aucun projet pour le moment.<br>Ouvre une fiche idée et choisis « Créer un projet ».</div>`}</div>`;
 }
 
+function importProjectFile(file){
+ if(!file)return;
+ if(file.size>5*1024*1024){notify("Fichier trop volumineux (maximum 5 Mo).");return;}
+ file.text().then(raw=>{
+  let payload;try{payload=JSON.parse(raw);}catch{notify("Ce fichier JSON est illisible.");return;}
+  const incoming=payload?.project;
+  if(payload?.format!=="WHAT-IF-LAB-PROJECT"||!incoming||typeof incoming!=="object"||typeof incoming.title!=="string"||typeof incoming.id!=="string") {notify("Ce fichier ne correspond pas à un export WHAT IF LAB.");return;}
+  const store=normalizeProjects(readStore());
+  const originalId=incoming.id,duplicate=store.projects.some(project=>project.id===originalId);
+  const imported=JSON.parse(JSON.stringify(incoming));
+  if(duplicate)imported.id=Date.now().toString(36)+"-import";
+  imported.history=Array.isArray(imported.history)?imported.history:[];
+  imported.versions=Array.isArray(imported.versions)?imported.versions:[];
+  imported.archived=Boolean(imported.archived);
+  addHistory(imported,"project_imported",duplicate?"Projet importé avec un nouvel identifiant (doublon détecté).":"Projet importé depuis un fichier JSON");
+  store.projects.unshift(imported);
+  try{saveStore(store);}catch(error){notify("Stockage insuffisant sur cet appareil : import non enregistré.");return;}
+  renderProjects();notify(duplicate?"Projet importé sans remplacer l’original.":"Projet importé avec succès.");
+ }).catch(()=>notify("Impossible de lire ce fichier."));
+}
 function createProjectVersion(project,label="Version manuelle"){
  const snapshot=JSON.parse(JSON.stringify(project));delete snapshot.versions;
  project.versions=Array.isArray(project.versions)?project.versions:[];
@@ -165,6 +185,7 @@ document.addEventListener("click",event=>{
  if(target.dataset.filter!==undefined){activeUniverse=target.dataset.filter;workspace.dataset.page="explore";renderExplore();return;}
  if(target.dataset.researchProject){renderResearch(target.dataset.researchProject);return;}
  if(target.dataset.backProjects!==undefined){openWorkspace("projects");return;}
+ if(target.dataset.importProject){document.querySelector("#project-import-file")?.click();return;}
  if(target.dataset.projectHistory){renderHistory(target.dataset.projectHistory);return;}
  if(target.dataset.saveVersion){const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===target.dataset.saveVersion);if(project){createProjectVersion(project);saveStore(store);renderProjects();notify("Version sauvegardée.");}return;}
  if(target.dataset.showVersions){renderVersions(target.dataset.showVersions);return;}
@@ -177,6 +198,7 @@ document.addEventListener("click",event=>{
  if(target.dataset.createProject){createProject(target.dataset.createProject);return;}
  if(target.dataset.deleteProject){const store=readStore();store.projects=store.projects.filter(p=>p.id!==target.dataset.deleteProject);saveStore(store);renderProjects();notify("Projet supprimé.");}
 });
+document.addEventListener("change",event=>{if(event.target.id==="project-import-file"){importProjectFile(event.target.files?.[0]);event.target.value="";}});
 document.addEventListener("submit",event=>{if(event.target.id==="research-form"){event.preventDefault();runResearch(workspace.dataset.researchProject);}});
 document.addEventListener("input",event=>{if(event.target.id==="research-notes"){const store=readStore(),project=store.projects.find(item=>item.id===workspace.dataset.researchProject);if(project){project.research={...(project.research||{}),notes:event.target.value,updatedAt:new Date().toISOString()};saveStore(store);const saved=document.querySelector("#research-saved");if(saved)saved.textContent="Notes sauvegardées";}}if(event.target.id==="idea-search"){searchTerm=event.target.value;renderExplore();const input=document.querySelector("#idea-search");input?.focus();input?.setSelectionRange(searchTerm.length,searchTerm.length);}});
 document.addEventListener("change",event=>{const id=event.target.dataset.status;if(!id)return;const store=readStore(),project=store.projects.find(p=>p.id===id);if(project){const previous=project.status;project.status=event.target.value;addHistory(project,"status_changed","Avancement : "+previous+" → "+project.status);saveStore(store);notify("Avancement mis à jour.");}});
