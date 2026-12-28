@@ -84,7 +84,7 @@ function exportProject(projectId){
  const payload={format:"WHAT-IF-LAB-PROJECT",version:1,exportedAt:new Date().toISOString(),project};
  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
  const url=URL.createObjectURL(blob),link=document.createElement("a");
- link.href=url;link.download=(project.title||"projet").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+".what-if-lab.json";
+ link.href=url;link.download="what-if-lab-"+project.id+".json";
  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  const store=readStore(),saved=store.projects.find(p=>p.id===projectId);if(saved){addHistory(saved,"project_exported","Projet exporté au format JSON");saveStore(store);}
  notify("Export JSON préparé.");
