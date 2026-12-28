@@ -76,7 +76,7 @@ renderUniverses();showIdea(ideas[0]);
 document.querySelector("#surprise-button").addEventListener("click",surprise);
 document.querySelector("#open-featured").addEventListener("click",()=>{const id=document.querySelector("#featured-idea").dataset.ideaId;workspace.dataset.page="detail";homeContent.hidden=true;workspace.hidden=false;renderDetail(id);window.scrollTo({top:0,behavior:"smooth"});});
 document.addEventListener("click",event=>{
- const target=event.target.closest("button");if(!target)return;
+ const target=event.target.closest("[data-page],button");if(!target)return;
  if(target.dataset.page){setPage(target.dataset.page);return;}
  if(target.dataset.universe){activeUniverse=target.dataset.universe;searchTerm="";workspace.dataset.page="explore";openWorkspace("explore");return;}
  if(target.dataset.filter!==undefined){activeUniverse=target.dataset.filter;workspace.dataset.page="explore";renderExplore();return;}
