@@ -170,9 +170,11 @@ function renderAngusMissionPage(projectId){
  (mission.result!==undefined?'<section class="angus-plan-section"><div class="angus-section-heading"><h2>Résultat de la mission</h2></div><pre class="angus-global-result">'+esc(formatAngusValue(mission.result))+'</pre></section>':"")+
  '<section class="angus-plan-section"><div class="angus-section-heading"><div><span class="angus-kicker">JOURNAL DE BORD</span><h2>Historique</h2></div><span class="angus-count-pill">'+events.length+' événements</span></div>'+(eventHtml?'<div class="angus-event-list">'+eventHtml+'</div>':'<div class="empty-state">Aucun événement enregistré pour le moment.</div>')+'</section>';
 }
-async function loadAngusMission(projectId){
+async function loadAngusMission(projectId,button=null){
  const project=getProject(projectId),missionId=project?.angusMission?.mission?.id||project?.angusMissionId;
  if(!project||!missionId){notify("Aucune mission ANGUS associée à ce projet.");return;}
+ const originalLabel=button?.textContent||"↻ Actualiser la mission";
+ if(button){button.disabled=true;button.textContent="Actualisation en cours…";button.setAttribute("aria-busy","true");}
  try{
   const data=await fetchAngusMission(missionId);
   const store=normalizeProjects(readStore()),saved=store.projects.find(item=>item.id===projectId);
@@ -181,7 +183,11 @@ async function loadAngusMission(projectId){
   saved.angusMissionId=missionId;
   addHistory(saved,"angus_mission_synced","Mission ANGUS actualisée dans WHAT IF LAB · "+missionId);
   saveStore(store);renderAngusMissionPage(projectId);
- }catch(error){notify(error.message||"Impossible de récupérer la mission ANGUS.");}
+  notify("Mission, étapes et historique actualisés.");
+ }catch(error){
+  if(button){button.disabled=false;button.textContent=originalLabel;button.removeAttribute("aria-busy");}
+  notify("Actualisation impossible : "+(error.message||"ANGUS ne répond pas. Les informations affichées sont conservées."));
+ }
 }
 async function prepareProjectWithAngus(projectId){
  const button=document.querySelector('[data-prepare-angus="'+CSS.escape(projectId)+'"]');
@@ -262,7 +268,7 @@ document.addEventListener("click",event=>{
  if(target.dataset.filter!==undefined){activeUniverse=target.dataset.filter;workspace.dataset.page="explore";renderExplore();return;}
  if(target.dataset.prepareAngus){prepareProjectWithAngus(target.dataset.prepareAngus);return;}
  if(target.dataset.viewAngus){loadAngusMission(target.dataset.viewAngus);return;}
- if(target.dataset.refreshAngus){loadAngusMission(target.dataset.refreshAngus);return;}
+ if(target.dataset.refreshAngus){loadAngusMission(target.dataset.refreshAngus,target);return;}
  if(target.dataset.researchProject){renderResearch(target.dataset.researchProject);return;}
  if(target.dataset.scenarioProject){renderScenarioPage(target.dataset.scenarioProject);return;}
  if(target.id==="scenario-generate"){const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject);if(project){const settings={duration:Number(document.querySelector("#scenario-duration")?.value||60),format:document.querySelector("#scenario-format")?.value,platform:document.querySelector("#scenario-platform")?.value,style:document.querySelector("#scenario-style")?.value,narration:document.querySelector("#scenario-narration")?.value,tone:document.querySelector("#scenario-tone")?.value,audience:document.querySelector("#scenario-audience")?.value};project.scenario=generateScenario(project,settings);addHistory(project,"scenario_generated","Première trame de scénario générée ("+settings.duration+" s)");saveStore(store);renderScenarioPage(project.id);notify("Première trame créée. Tu peux modifier chaque scène.");}return;}
