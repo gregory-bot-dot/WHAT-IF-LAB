@@ -303,3 +303,10 @@ h1 span{color:var(--cyan)}
 /* Commande d'avancement ANGUS depuis WHAT IF LAB */
 .angus-execution-note{margin:-7px 0 18px;color:var(--muted);font-size:10px;line-height:1.55}
 .angus-dashboard-actions button:disabled{opacity:.55;cursor:not-allowed}
+
+
+/* Erreur d'exécution conservée dans la fiche de mission */
+.angus-execution-alert{margin:0 0 18px;padding:15px 16px;border:1px solid #d97757;border-left:4px solid #d97757;border-radius:14px;background:rgba(217,119,87,.09);color:var(--text)}
+.angus-execution-alert b{display:block;margin-bottom:7px;font-size:14px}
+.angus-execution-alert p{margin:0 0 8px;line-height:1.55;overflow-wrap:anywhere}
+.angus-execution-alert small{display:block;color:var(--muted);line-height:1.5}
