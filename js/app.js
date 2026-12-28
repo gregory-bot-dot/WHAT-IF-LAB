@@ -42,9 +42,12 @@ function showIdea(idea){
 }
 function surprise(){ideaIndex=(ideaIndex+1)%ideas.length;showIdea(ideas[ideaIndex]);notify("Une nouvelle piste à explorer !");}
 function openWorkspace(page){
+ const renderers={explore:renderExplore,ideas:renderIdeas,projects:renderProjects,history:renderHistory};
+ const render=renderers[page];
+ if(!render)return;
  homeContent.hidden=true;workspace.hidden=false;
  document.querySelectorAll(".nav-item").forEach(button=>button.classList.toggle("active",button.dataset.page===page));
- if(page==="ideas")renderIdeas();else if(page==="projects")renderProjects();else if(page==="history")renderHistory();else renderExplore();
+ render();
  window.scrollTo({top:0,behavior:"smooth"});
 }
 function showHome(){
@@ -244,6 +247,8 @@ function createProject(id){
  saveStore(store);openWorkspace("projects");notify("Projet créé et sauvegardé !");
 }
 function setPage(page){
+ const validPages=["home","explore","ideas","projects","history"];
+ if(!validPages.includes(page))return;
  if(page==="home"){showHome();return;}
  searchTerm="";activeUniverse="all";workspace.dataset.page=page;openWorkspace(page);
 }
