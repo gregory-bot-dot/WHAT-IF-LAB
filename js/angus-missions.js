@@ -61,13 +61,19 @@ export async function fetchAngusMission(missionId) {
   if (!token) throw new Error("ANGUS n’est pas connecté. Connecte-toi puis réessaie.");
   if (!missionId || String(missionId).length > 128) throw new Error("Identifiant de mission invalide.");
   const base = API_URL.slice(0, API_URL.lastIndexOf("/"));
-  const response = await fetch(base + "/" + encodeURIComponent(missionId), {
-    method: "GET",
-    headers: { "Authorization": "Bearer " + token }
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.status === "error") {
-    throw new Error(data.message || ("ANGUS a répondu avec le code " + response.status));
+  const headers = { "Authorization": "Bearer " + token };
+  const missionResponse = await fetch(base + "/" + encodeURIComponent(missionId), { method: "GET", headers });
+  const missionData = await missionResponse.json().catch(() => ({}));
+  if (!missionResponse.ok || missionData.status === "error") {
+    throw new Error(missionData.message || ("ANGUS a répondu avec le code " + missionResponse.status));
   }
-  return data;
+  const eventsResponse = await fetch(base + "/" + encodeURIComponent(missionId) + "/events", { method: "GET", headers });
+  const eventsData = await eventsResponse.json().catch(() => ({}));
+  if (!eventsResponse.ok || eventsData.status === "error") {
+    throw new Error(eventsData.message || ("Impossible de récupérer l’historique ANGUS (code " + eventsResponse.status + ")."));
+  }
+  const events = Array.isArray(eventsData.events) ? eventsData.events :
+    Array.isArray(eventsData.items) ? eventsData.items :
+    Array.isArray(eventsData) ? eventsData : [];
+  return { ...missionData, events };
 }
