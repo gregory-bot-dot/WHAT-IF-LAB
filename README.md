@@ -26,3 +26,8 @@ Le projet est développé sur la branche `main`. Il pourra être publié gratuit
 4. Projets vidéo.
 5. Recherche documentaire et sources.
 6. Scénario, storyboard et export VIDEO-STUDIO.
+
+
+## Recherche documentaire — dossier par axes
+
+La recherche sur la disparition de la Lune est organisée en quatre axes : gravité et marées, équilibre de l'axe terrestre, rotation et durée des journées, vie et écosystèmes. Les résultats sont classés en sources directement pertinentes, complémentaires ou à vérifier. Les classements sont indicatifs et chaque source doit être vérifiée avant utilisation.
