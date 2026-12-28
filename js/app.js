@@ -188,6 +188,20 @@ document.addEventListener("click",event=>{
  if(target.dataset.researchProject){renderResearch(target.dataset.researchProject);return;}
  if(target.dataset.scenarioProject){renderScenarioPage(target.dataset.scenarioProject);return;}
  if(target.id==="scenario-generate"){const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject);if(project){const settings={duration:Number(document.querySelector("#scenario-duration")?.value||60),format:document.querySelector("#scenario-format")?.value,platform:document.querySelector("#scenario-platform")?.value,style:document.querySelector("#scenario-style")?.value,narration:document.querySelector("#scenario-narration")?.value,tone:document.querySelector("#scenario-tone")?.value,audience:document.querySelector("#scenario-audience")?.value};project.scenario=generateScenario(project,settings);addHistory(project,"scenario_generated","Première trame de scénario générée ("+settings.duration+" s)");saveStore(store);renderScenarioPage(project.id);notify("Première trame créée. Tu peux modifier chaque scène.");}return;}
+ if(target.dataset.sceneAction||target.id==="scenario-add-scene"){
+  const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject),scenes=project?.scenario?.scenes;
+  if(!project||!scenes)return;
+  const index=scenes.findIndex(scene=>scene.id===target.dataset.sceneId),action=target.dataset.sceneAction;
+  if(target.id==="scenario-add-scene"){scenes.push({id:"scene-"+Date.now(),title:"Nouvelle scène",duration:5,narration:"À rédiger",visual:"Visuel à définir",framing:"Plan à définir",movement:"À définir",sound:"Ambiance à définir",transition:"Coupe"});}
+  else if(action==="up"&&index>0)[scenes[index-1],scenes[index]]=[scenes[index],scenes[index-1]];
+  else if(action==="down"&&index>=0&&index<scenes.length-1)[scenes[index+1],scenes[index]]=[scenes[index],scenes[index+1]];
+  else if(action==="duplicate"&&index>=0){const copy=JSON.parse(JSON.stringify(scenes[index]));copy.id="scene-"+Date.now();copy.title=(copy.title||"Scène")+" (copie)";scenes.splice(index+1,0,copy);}
+  else if(action==="delete"&&index>=0){if(scenes.length===1){notify("Un scénario doit conserver au moins une scène.");return;}scenes.splice(index,1);}
+  let elapsed=0;scenes.forEach(scene=>{scene.duration=Math.max(1,Number(scene.duration)||1);scene.start=elapsed;elapsed+=scene.duration;scene.end=elapsed;});
+  project.scenario.settings.duration=elapsed;project.scenario.updatedAt=new Date().toISOString();
+  addHistory(project,"storyboard_edited",target.id==="scenario-add-scene"?"Ajout d’une scène": "Storyboard modifié : "+(action||"action"));
+  saveStore(store);renderScenarioPage(project.id);notify("Storyboard mis à jour.");return;
+ }
  if(target.id==="scenario-save-version"){const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject);if(project){createProjectVersion(project,"Version du scénario");saveStore(store);notify("Version du scénario sauvegardée.");}return;}
  if(target.id==="scenario-back-project"){openWorkspace("projects");return;}
  if(target.dataset.backProjects!==undefined){openWorkspace("projects");return;}
@@ -207,4 +221,11 @@ document.addEventListener("click",event=>{
 document.addEventListener("change",event=>{if(event.target.id==="project-import-file"){importProjectFile(event.target.files?.[0]);event.target.value="";}});
 document.addEventListener("submit",event=>{if(event.target.id==="research-form"){event.preventDefault();runResearch(workspace.dataset.researchProject);}});
 document.addEventListener("input",event=>{if(event.target.dataset.sceneField){const store=readStore(),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject),scene=project?.scenario?.scenes?.find(s=>s.id===event.target.dataset.sceneId);if(scene){scene[event.target.dataset.sceneField]=event.target.value;project.scenario.updatedAt=new Date().toISOString();saveStore(store);}}if(event.target.id==="research-notes"){const store=readStore(),project=store.projects.find(item=>item.id===workspace.dataset.researchProject);if(project){project.research={...(project.research||{}),notes:event.target.value,updatedAt:new Date().toISOString()};saveStore(store);const saved=document.querySelector("#research-saved");if(saved)saved.textContent="Notes sauvegardées";}}if(event.target.id==="idea-search"){searchTerm=event.target.value;renderExplore();const input=document.querySelector("#idea-search");input?.focus();input?.setSelectionRange(searchTerm.length,searchTerm.length);}});
-document.addEventListener("change",event=>{const id=event.target.dataset.status;if(!id)return;const store=readStore(),project=store.projects.find(p=>p.id===id);if(project){const previous=project.status;project.status=event.target.value;addHistory(project,"status_changed","Avancement : "+previous+" → "+project.status);saveStore(store);notify("Avancement mis à jour.");}});
+document.addEventListener("change",event=>{
+ if(event.target.dataset.sceneField==="duration"){
+  const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject);
+  if(project?.scenario){let elapsed=0;project.scenario.scenes.forEach(scene=>{scene.duration=Math.max(1,Math.min(600,Number(scene.duration)||1));scene.start=elapsed;elapsed+=scene.duration;scene.end=elapsed;});project.scenario.settings.duration=elapsed;project.scenario.updatedAt=new Date().toISOString();addHistory(project,"scene_duration_changed","Durée du storyboard ajustée : "+elapsed+" secondes");saveStore(store);renderScenarioPage(project.id);notify("Durées et chronologie recalculées.");}
+  return;
+ }
+ const id=event.target.dataset.status;if(!id)return;const store=readStore(),project=store.projects.find(p=>p.id===id);if(project){const previous=project.status;project.status=event.target.value;addHistory(project,"status_changed","Avancement : "+previous+" → "+project.status);saveStore(store);notify("Avancement mis à jour.");}
+});
