@@ -2,7 +2,7 @@ import {renderScenario,generateScenario} from "./scenario.js?v=7";
 import {renderProduction,buildProductionPackage} from "./production.js?v=1";
 import {universes,ideas} from "./data.js";
 import {searchResearch} from "./research.js";
-import {prepareAngusMission,fetchAngusMission} from "./angus-missions.js?v=2";
+import {prepareAngusMission,fetchAngusMission,advanceAngusMission} from "./angus-missions.js?v=3";
 
 const universeGrid=document.querySelector("#universe-grid");
 const toast=document.querySelector("#toast");
@@ -179,11 +179,42 @@ function renderAngusMissionPage(projectId){
  workspace.dataset.page="angus-mission";workspace.dataset.angusMissionProject=projectId;
  workspace.innerHTML=header("ESPACE DE MISSION","Suivi du projet","Les recherches et les avancées d’ANGUS, directement dans WHAT IF LAB.")+
  '<section class="angus-dashboard-hero"><div class="angus-dashboard-top"><span class="angus-kicker">MISSION DOCUMENTAIRE</span><span class="angus-status-pill '+(statusClass[status]||"pending")+'">'+esc(statusLabel)+'</span></div><h2>'+esc(mission.title||project.title)+'</h2><p class="angus-dashboard-subtitle">Mission liée à ton projet WHAT IF LAB</p><div class="angus-progress-block"><div class="angus-progress-label"><b>Progression</b><span>'+done+' / '+steps.length+' étape(s) terminée(s)</span></div><div class="angus-progress-track"><span style="width:'+progress+'%"></span></div></div><div class="angus-dashboard-meta"><span>'+steps.length+' étapes prévues</span><span>Mis à jour le '+esc(updated)+'</span></div></section>'+
- '<div class="angus-dashboard-actions"><button class="small-button primary" data-refresh-angus="'+esc(projectId)+'">↻ Actualiser la mission</button><button class="small-button" data-page="projects">← Retour aux projets</button></div>'+
+ '<div class="angus-dashboard-actions"><button class="small-button primary" data-advance-angus="'+esc(projectId)+'" '+(steps.some(step=>step.status==="ready")?"":"disabled")+'>'+(steps.some(step=>step.status==="ready")?"▶ Démarrer les étapes prêtes ("+steps.filter(step=>step.status==="ready").length+")":"Aucune étape prête à démarrer")+'</button><button class="small-button" data-refresh-angus="'+esc(projectId)+'">↻ Actualiser la mission</button><button class="small-button" data-page="projects">← Retour aux projets</button></div><p class="angus-execution-note">ANGUS traite uniquement les étapes prêtes et autorisées. Les actions sensibles restent soumises à approbation.</p>'+
  '<section class="angus-objective-card"><span class="angus-kicker">OBJECTIF DE LA MISSION</span><p>'+esc(mission.objective||"Aucun objectif détaillé.")+'</p></section>'+
  '<section class="angus-plan-section"><div class="angus-section-heading"><div><span class="angus-kicker">FEUILLE DE ROUTE</span><h2>Plan de travail</h2></div><span class="angus-count-pill">'+steps.length+' étapes</span></div><p class="angus-section-hint">Ouvre une étape pour consulter son détail et ses éventuels résultats.</p>'+(stepHtml||'<div class="empty-state">ANGUS n’a pas encore détaillé les étapes de cette mission.</div>')+'</section>'+
  (mission.result!==undefined?'<section class="angus-plan-section"><div class="angus-section-heading"><h2>Résultat de la mission</h2></div><pre class="angus-global-result">'+esc(formatAngusValue(mission.result))+'</pre></section>':"")+
  '<section class="angus-plan-section"><div class="angus-section-heading"><div><span class="angus-kicker">JOURNAL DE BORD</span><h2>Historique</h2></div><span class="angus-count-pill">'+events.length+' événements</span></div>'+(eventHtml?'<div class="angus-event-list">'+eventHtml+'</div>':'<div class="empty-state">Aucun événement enregistré pour le moment.</div>')+'</section>';
+}
+async function advanceProjectWithAngus(projectId,button=null){
+ const project=getProject(projectId),missionId=project?.angusMissionDetails?.mission?.id||project?.angusMissionId;
+ if(!project||!missionId){notify("Aucune mission ANGUS associée à ce projet.");return;}
+ if(button){button.disabled=true;button.textContent="ANGUS travaille…";button.setAttribute("aria-busy","true");}
+ try{
+  const result=await advanceAngusMission(missionId);
+  const data=await fetchAngusMission(missionId);
+  const store=normalizeProjects(readStore()),saved=store.projects.find(item=>item.id===projectId);
+  if(!saved)throw new Error("Projet introuvable sur cet appareil.");
+  saved.angusMissionDetails=data;
+  saved.angusMissionId=missionId;
+  const processed=Array.isArray(result.processedSteps)?result.processedSteps:[];
+  if(processed.length){
+   processed.forEach(item=>{
+    const step=data.mission?.steps?.find(candidate=>candidate.id===item.stepId);
+    addHistory(saved,"angus_step_processed",(step?.title||"Étape ANGUS")+" · "+(item.status==="completed"?"terminée":item.status==="needs_input"?"précisions nécessaires":"échec"));
+   });
+  }else{
+   addHistory(saved,"angus_advance_requested","ANGUS a vérifié les étapes disponibles · "+(result.outcome||"aucune étape traitée"));
+  }
+  saveStore(store);
+  renderAngusMissionPage(projectId);
+  if(processed.length)notify(processed.length+" étape(s) traitée(s) par ANGUS. Résultats actualisés.");
+  else if(result.outcome==="awaiting_approval"||result.outcome==="action_execution_required")notify("ANGUS attend une approbation pour poursuivre.");
+  else if(result.outcome==="awaiting_input")notify("ANGUS attend des précisions. Consulte l’étape concernée.");
+  else notify("ANGUS a vérifié la mission : "+(result.outcome||"aucune étape prête")+".");
+ }catch(error){
+  if(button){button.disabled=false;button.textContent="Réessayer avec ANGUS";button.removeAttribute("aria-busy");}
+  notify("Impossible de faire avancer la mission : "+(error.message||"Erreur ANGUS."));
+ }
 }
 async function loadAngusMission(projectId,button=null){
  const project=getProject(projectId),missionId=project?.angusMission?.mission?.id||project?.angusMissionId;
@@ -284,6 +315,7 @@ document.addEventListener("click",event=>{
  if(target.dataset.prepareAngus){prepareProjectWithAngus(target.dataset.prepareAngus);return;}
  if(target.dataset.viewAngus){loadAngusMission(target.dataset.viewAngus);return;}
  if(target.dataset.refreshAngus){loadAngusMission(target.dataset.refreshAngus,target);return;}
+ if(target.dataset.advanceAngus){advanceProjectWithAngus(target.dataset.advanceAngus,target);return;}
  if(target.dataset.researchProject){renderResearch(target.dataset.researchProject);return;}
  if(target.dataset.scenarioProject){renderScenarioPage(target.dataset.scenarioProject);return;}
  if(target.id==="scenario-generate"){const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject);if(project){const settings={duration:Number(document.querySelector("#scenario-duration")?.value||60),format:document.querySelector("#scenario-format")?.value,platform:document.querySelector("#scenario-platform")?.value,style:document.querySelector("#scenario-style")?.value,narration:document.querySelector("#scenario-narration")?.value,tone:document.querySelector("#scenario-tone")?.value,audience:document.querySelector("#scenario-audience")?.value};project.scenario=generateScenario(project,settings);addHistory(project,"scenario_generated","Première trame de scénario générée ("+settings.duration+" s)");saveStore(store);renderScenarioPage(project.id);notify("Première trame créée. Tu peux modifier chaque scène.");}return;}
