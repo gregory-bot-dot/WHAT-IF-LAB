@@ -206,3 +206,23 @@ h1 span{color:var(--cyan)}
 .angus-auth.is-connected .angus-auth-status{color:var(--lime)}
 .angus-auth.is-connected .angus-auth-button{border-color:rgba(200,242,139,.35);color:var(--lime)}
 @media(max-width:600px){.topbar-actions{gap:8px;align-items:flex-end;flex-direction:column}.angus-auth{gap:6px}.angus-auth-status{font-size:9px}.angus-auth-button{padding:7px 9px;min-height:32px}.version-label{font-size:9px}}
+
+
+/* Consultation des missions ANGUS dans WHAT IF LAB */
+.angus-mission-card{margin:12px 0}
+.angus-view-button{margin-top:10px;min-height:42px}
+.angus-mission-overview,.angus-mission-section{border:1px solid var(--line);border-radius:13px;background:var(--panel);padding:17px;margin:14px 0}
+.angus-mission-overview h2,.angus-mission-section h2{font:600 20px 'Space Grotesk',sans-serif;margin:8px 0}
+.angus-mission-overview p,.angus-mission-section p{color:var(--muted);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.angus-mission-meta{display:flex;flex-wrap:wrap;gap:12px;color:var(--muted);font-size:11px;margin-top:12px}
+.angus-mission-actions{margin:14px 0}
+.angus-mission-section{display:grid;gap:10px}
+.angus-step{border:1px solid var(--line);border-radius:11px;background:var(--panel2);padding:14px}
+.angus-step h3{font:600 16px 'Space Grotesk',sans-serif;margin:8px 0}
+.angus-step p{margin:6px 0}
+.angus-step-head{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.angus-step-status{font-size:10px;color:var(--lime);text-align:right}
+.angus-step pre,.angus-mission-section pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e19;border:1px solid var(--line);border-radius:8px;padding:12px;color:#d4e0f1;font:11px/1.6 ui-monospace,monospace;max-height:420px;overflow:auto}
+.angus-step summary{color:var(--cyan);font-size:12px;cursor:pointer;margin-top:10px}
+.angus-error{color:#f0a1a1!important}
+@media(max-width:600px){.angus-mission-overview,.angus-mission-section{padding:14px}.angus-step-head{align-items:flex-start}}
