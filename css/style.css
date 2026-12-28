@@ -135,3 +135,12 @@ h1 span{color:var(--cyan)}
 .research-axis .research-results{gap:8px}
 .research-axis .source-card{background:var(--panel)}
 .research-axis .research-suggestions{margin-top:5px}
+
+/* Classement de pertinence des sources */
+.research-tier{display:grid;gap:8px}
+.research-tier>h4{display:flex;align-items:center;gap:8px;margin:5px 0 0;font:600 12px 'Space Grotesk',sans-serif;color:var(--text)}
+.research-tier>h4 span{font:500 10px 'DM Sans',sans-serif;color:var(--muted);background:var(--panel2);border-radius:20px;padding:3px 7px}
+.tier-1>h4{color:var(--lime)}
+.tier-2>h4{color:var(--cyan)}
+.tier-3>h4{color:#b7a9ff}
+.research-tier .research-results{gap:8px}
