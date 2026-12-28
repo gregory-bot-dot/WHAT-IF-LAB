@@ -310,3 +310,5 @@ h1 span{color:var(--cyan)}
 .angus-execution-alert b{display:block;margin-bottom:7px;font-size:14px}
 .angus-execution-alert p{margin:0 0 8px;line-height:1.55;overflow-wrap:anywhere}
 .angus-execution-alert small{display:block;color:var(--muted);line-height:1.5}
+
+.project-card .card-actions .angus-execution-alert{flex:1 0 100%;margin:4px 0 10px}
