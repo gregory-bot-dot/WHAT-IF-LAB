@@ -174,12 +174,14 @@ function renderAngusMissionPage(projectId){
  }).join("");
  const events=[...(missionData.events||[]),...(missionData.stepEvents||[])].sort((a,b)=>new Date(b.created_at||b.createdAt||0)-new Date(a.created_at||a.createdAt||0));
  const eventHtml=events.map(item=>'<article class="angus-event"><span class="angus-event-dot"></span><div><small>'+esc(item.created_at||item.createdAt?new Date(item.created_at||item.createdAt).toLocaleString("fr-FR"):"Date non précisée")+'</small><b>'+esc(item.event_type||item.type||"Événement de mission")+'</b><p>'+esc([item.from_status&&("De : "+item.from_status),item.to_status&&("Vers : "+item.to_status),item.step_id&&("Étape : "+item.step_id),item.description].filter(Boolean).join(" · "))+'</p></div></article>').join("");
+ const executionError=project.angusExecutionError||"";
  const status=mission.status||"unknown",statusLabel=statusLabels[status]||status;
  const updated=mission.updatedAt?new Date(mission.updatedAt).toLocaleString("fr-FR"):"Non précisée";
  workspace.dataset.page="angus-mission";workspace.dataset.angusMissionProject=projectId;
  workspace.innerHTML=header("ESPACE DE MISSION","Suivi du projet","Les recherches et les avancées d’ANGUS, directement dans WHAT IF LAB.")+
  '<section class="angus-dashboard-hero"><div class="angus-dashboard-top"><span class="angus-kicker">MISSION DOCUMENTAIRE</span><span class="angus-status-pill '+(statusClass[status]||"pending")+'">'+esc(statusLabel)+'</span></div><h2>'+esc(mission.title||project.title)+'</h2><p class="angus-dashboard-subtitle">Mission liée à ton projet WHAT IF LAB</p><div class="angus-progress-block"><div class="angus-progress-label"><b>Progression</b><span>'+done+' / '+steps.length+' étape(s) terminée(s)</span></div><div class="angus-progress-track"><span style="width:'+progress+'%"></span></div></div><div class="angus-dashboard-meta"><span>'+steps.length+' étapes prévues</span><span>Mis à jour le '+esc(updated)+'</span></div></section>'+
  '<div class="angus-dashboard-actions"><button class="small-button primary" data-advance-angus="'+esc(projectId)+'" '+(steps.some(step=>step.status==="ready")?"":"disabled")+'>'+(steps.some(step=>step.status==="ready")?"▶ Démarrer les étapes prêtes ("+steps.filter(step=>step.status==="ready").length+")":"Aucune étape prête à démarrer")+'</button><button class="small-button" data-refresh-angus="'+esc(projectId)+'">↻ Actualiser la mission</button><button class="small-button" data-page="projects">← Retour aux projets</button></div><p class="angus-execution-note">ANGUS traite uniquement les étapes prêtes et autorisées. Les actions sensibles restent soumises à approbation.</p>'+
+ (executionError?'<section class="angus-execution-alert" role="alert"><b>ANGUS n’a pas pu poursuivre la mission</b><p>'+esc(executionError)+'</p><small>Le message reste affiché ici. Après correction, tu peux relancer avec le bouton « Démarrer les étapes prêtes ».</small></section>':"")+
  '<section class="angus-objective-card"><span class="angus-kicker">OBJECTIF DE LA MISSION</span><p>'+esc(mission.objective||"Aucun objectif détaillé.")+'</p></section>'+
  '<section class="angus-plan-section"><div class="angus-section-heading"><div><span class="angus-kicker">FEUILLE DE ROUTE</span><h2>Plan de travail</h2></div><span class="angus-count-pill">'+steps.length+' étapes</span></div><p class="angus-section-hint">Ouvre une étape pour consulter son détail et ses éventuels résultats.</p>'+(stepHtml||'<div class="empty-state">ANGUS n’a pas encore détaillé les étapes de cette mission.</div>')+'</section>'+
  (mission.result!==undefined?'<section class="angus-plan-section"><div class="angus-section-heading"><h2>Résultat de la mission</h2></div><pre class="angus-global-result">'+esc(formatAngusValue(mission.result))+'</pre></section>':"")+
@@ -196,6 +198,7 @@ async function advanceProjectWithAngus(projectId,button=null){
   if(!saved)throw new Error("Projet introuvable sur cet appareil.");
   saved.angusMissionDetails=data;
   saved.angusMissionId=missionId;
+  delete saved.angusExecutionError;
   const processed=Array.isArray(result.processedSteps)?result.processedSteps:[];
   if(processed.length){
    processed.forEach(item=>{
@@ -212,8 +215,10 @@ async function advanceProjectWithAngus(projectId,button=null){
   else if(result.outcome==="awaiting_input")notify("ANGUS attend des précisions. Consulte l’étape concernée.");
   else notify("ANGUS a vérifié la mission : "+(result.outcome||"aucune étape prête")+".");
  }catch(error){
-  if(button){button.disabled=false;button.textContent="Réessayer avec ANGUS";button.removeAttribute("aria-busy");}
-  notify("Impossible de faire avancer la mission : "+(error.message||"Erreur ANGUS."));
+  const store=normalizeProjects(readStore()),saved=store.projects.find(item=>item.id===projectId);
+  if(saved){saved.angusExecutionError=error.message||"Erreur inconnue lors de l’avancement.";saveStore(store);}
+  renderAngusMissionPage(projectId);
+  notify("ANGUS n’a pas pu avancer. Le détail est conservé dans la fiche de mission.");
  }
 }
 async function loadAngusMission(projectId,button=null){
