@@ -291,3 +291,10 @@ h1 span{color:var(--cyan)}
  .angus-step-number{flex-basis:34px;width:34px;height:34px}
  .angus-step-content{padding:0 13px 14px 54px}
 }
+
+
+/* Explication des statuts et dépendances des étapes ANGUS */
+.angus-step-reason{display:block;color:var(--muted);font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.angus-step-dependencies{margin-top:12px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:11px}
+.angus-step-dependencies>b{color:var(--cyan)}
+.angus-step-dependencies ul{margin:7px 0 0;padding-left:17px;color:var(--muted);line-height:1.6}
