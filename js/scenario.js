@@ -32,7 +32,9 @@ export function renderScenario(project) {
  const sources=scenario?.researchContext?.sources||project.research?.axes?.flatMap(a=>(a.sources||[]).map(source=>({...source,axisLabel:a.label})))||project.research?.sources||[];
  const notes=scenario?.researchContext?.notes||project.research?.notes||"";
  let html='<div class="scenario-workspace"><section class="scenario-config"><span class="detail-label">PARAMÈTRES VIDÉO</span><h2>Configurer le scénario</h2><div class="scenario-settings">';
- html+='<label>Durée<select id="scenario-duration">'+options([[15,"15 secondes"],[30,"30 secondes"],[60,"60 secondes"],[90,"1 min 30"],[120,"2 minutes"],[180,"3 minutes"],[300,"5 minutes"],[600,"10 minutes"]],Number(settings.duration))+'</select></label>';
+ const durationOptions=[[15,"15 secondes"],[30,"30 secondes"],[60,"60 secondes"],[90,"1 min 30"],[120,"2 minutes"],[180,"3 minutes"],[300,"5 minutes"],[600,"10 minutes"]];
+ if(!durationOptions.some(item=>item[0]===Number(settings.duration)))durationOptions.push([Number(settings.duration),"Personnalisée · "+Number(settings.duration)+" s"]);
+ html+='<label>Durée<select id="scenario-duration">'+options(durationOptions,Number(settings.duration))+'</select></label>';
  html+='<label>Format<select id="scenario-format">'+options([["vertical","Vertical · 9:16"],["horizontal","Horizontal · 16:9"],["square","Carré · 1:1"],["auto","Adaptable"]],settings.format)+'</select></label>';
  html+='<label>Plateforme<select id="scenario-platform">'+options([["TikTok, Reels et Shorts","TikTok / Reels / Shorts"],["YouTube","YouTube"],["Instagram","Instagram"],["TikTok","TikTok"],["Autre","Autre"]],settings.platform)+'</select></label>';
  html+='<label>Style visuel<select id="scenario-style">'+options([["mixte","Mélange réel + animation"],["real","Images réelles"],["animation","Animation"],["illustration","Illustrations"],["ai","Visuels générés par IA"]],settings.style)+'</select></label>';
