@@ -11,7 +11,7 @@ const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;
 export function defaultScenarioSettings(){return {...defaults};}
 export function generateScenario(project,settings={}) {
  const config={...defaults,...settings},seconds=Math.max(15,Math.min(600,Number(config.duration)||60));
- const count=seconds<=30?4:6,selected=phases.slice(0,count);
+ const selected=seconds<=30?[phases[0],phases[2],phases[3],phases[5]]:phases;
  const weights=selected.map((_,i)=>i===0?0.16:i===selected.length-1?0.12:0.72/(selected.length-2));
  let remaining=seconds,elapsed=0;
  const visuals=["Image d’ouverture forte liée au sujet, mouvement rapide et titre à l’écran.","Images réelles ou archives pour installer le contexte ; mots-clés animés.","Animation explicative simple, schéma ou comparaison visuelle ; appuyer chaque fait par une source.","Montage alternant exemples concrets, images réelles et séquences animées.","Ralentir le rythme ; afficher clairement « établi », « hypothèse » ou « incertain ».","Retour à une image marquante du début ; question finale à l’écran."];
