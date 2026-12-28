@@ -152,10 +152,25 @@ function renderAngusMissionPage(projectId){
  const statusClass={completed:"done",running:"active",ready:"ready",awaiting_approval:"waiting",awaiting_input:"waiting",failed:"error",paused:"waiting",planned:"waiting"};
  const done=steps.filter(step=>["completed","done","success"].includes(step.status)).length;
  const progress=steps.length?Math.round(done/steps.length*100):0;
+ const stepsById=new Map(steps.map(step=>[step.id,step]));
+ const completedStatuses=["completed","done","success"];
+ const stepHint=step=>{
+  if(step.status==="awaiting_approval")return "Approbation nécessaire avant démarrage.";
+  if(step.status==="needs_input")return "Une réponse est nécessaire pour poursuivre.";
+  if(step.status==="pending"&&Array.isArray(step.dependsOn)&&step.dependsOn.length){
+   const waitingOn=step.dependsOn.map(id=>stepsById.get(id)).filter(dependency=>dependency&&!completedStatuses.includes(dependency.status));
+   if(waitingOn.length){
+    const approval=waitingOn.some(dependency=>dependency.status==="awaiting_approval");
+    return (approval?"En attente de l’approbation de : ":"En attente de la fin de : ")+waitingOn.map(dependency=>dependency.title).join(" · ");
+   }
+  }
+  return "";
+ };
  const stepHtml=steps.map((step,index)=>{
-  const label=statusLabels[step.status]||step.status||"État inconnu";
+  const label=step.status==="ready"?"Prête à démarrer":statusLabels[step.status]||step.status||"État inconnu";
   const stateClass=statusClass[step.status]||"pending";
-  return '<details class="angus-step-card" '+(index===0?'open':"")+'><summary><span class="angus-step-number">'+String(index+1).padStart(2,"0")+'</span><span class="angus-step-main"><b>'+esc(step.title||"Étape sans titre")+'</b><small>'+esc(label)+'</small></span><span class="angus-step-indicator '+stateClass+'"></span><span class="angus-step-chevron">⌄</span></summary><div class="angus-step-content"><p>'+esc(step.description||"Aucune description disponible.")+'</p>'+(step.result!==undefined?'<div class="angus-step-result"><b>Résultat</b><pre>'+esc(formatAngusValue(step.result))+'</pre></div>':"")+(step.error?'<p class="angus-error">'+esc(step.error)+'</p>':"")+(Array.isArray(step.questions)&&step.questions.length?'<div class="angus-step-questions"><b>Précisions demandées</b><ul>'+step.questions.map(q=>'<li>'+esc(q)+'</li>').join("")+'</ul></div>':"")+'</div></details>';
+  const hint=stepHint(step);
+  return '<details class="angus-step-card" '+(index===0?'open':"")+'><summary><span class="angus-step-number">'+String(index+1).padStart(2,"0")+'</span><span class="angus-step-main"><b>'+esc(step.title||"Étape sans titre")+'</b><small>'+esc(label)+'</small>'+(hint?'<small class="angus-step-reason">'+esc(hint)+'</small>':"")+'</span><span class="angus-step-indicator '+stateClass+'"></span><span class="angus-step-chevron">⌄</span></summary><div class="angus-step-content"><p>'+esc(step.description||"Aucune description disponible.")+'</p>'+(Array.isArray(step.dependsOn)&&step.dependsOn.length?'<div class="angus-step-dependencies"><b>Dépendances</b><ul>'+step.dependsOn.map(id=>{const dependency=stepsById.get(id);return dependency?'<li>'+esc(dependency.title)+' — '+esc(statusLabels[dependency.status]||dependency.status||"État inconnu")+'</li>':"";}).join("")+'</ul></div>':"")+(step.result!==undefined?'<div class="angus-step-result"><b>Résultat</b><pre>'+esc(formatAngusValue(step.result))+'</pre></div>':"")+(step.error?'<p class="angus-error">'+esc(step.error)+'</p>':"")+(Array.isArray(step.questions)&&step.questions.length?'<div class="angus-step-questions"><b>Précisions demandées</b><ul>'+step.questions.map(q=>'<li>'+esc(q)+'</li>').join("")+'</ul></div>':"")+'</div></details>';
  }).join("");
  const events=[...(missionData.events||[]),...(missionData.stepEvents||[])].sort((a,b)=>new Date(b.created_at||b.createdAt||0)-new Date(a.created_at||a.createdAt||0));
  const eventHtml=events.map(item=>'<article class="angus-event"><span class="angus-event-dot"></span><div><small>'+esc(item.created_at||item.createdAt?new Date(item.created_at||item.createdAt).toLocaleString("fr-FR"):"Date non précisée")+'</small><b>'+esc(item.event_type||item.type||"Événement de mission")+'</b><p>'+esc([item.from_status&&("De : "+item.from_status),item.to_status&&("Vers : "+item.to_status),item.step_id&&("Étape : "+item.step_id),item.description].filter(Boolean).join(" · "))+'</p></div></article>').join("");
