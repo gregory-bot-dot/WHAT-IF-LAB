@@ -70,8 +70,10 @@ function renderResearch(projectId){
    <label class="detail-label" for="research-query">QUE VEUX-TU APPROFONDIR ?</label>
    <div class="research-search-row"><input class="search-field" id="research-query" value="${esc(research.query||project.title)}" placeholder="Ex. conséquences sur les marées"><button class="small-button primary" id="research-submit" type="submit">Lancer la recherche</button></div>
   </form>
-  <div class="research-sources-head"><h3>Sources trouvées</h3><span>${(research.sources||[]).length} résultat(s)</span></div>
-  <div class="research-results">${(research.sources||[]).length?(research.sources||[]).map(source=>`<article class="source-card"><div class="source-meta"><span>${esc(source.provider)}</span><span>${esc(source.dateLabel||"Date non précisée")}</span></div><h4><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a></h4><p>${esc(source.summary||"Aucun résumé disponible.")}</p><small>${esc(source.detail||"")}</small></article>`).join(""):`<div class="empty-state">Aucune source pour le moment. Lance une recherche pour commencer ton dossier.</div>`}
+  <div class="research-focus">${research.topicLabel?`<span class="detail-label">AXES IDENTIFIÉS</span><p>${esc(research.topicLabel)}</p>`:""}${(research.searchTerms||[]).length?`<small>Notions recherchées : ${esc(research.searchTerms.join(" · "))}</small>`:""}</div>
+  <div class="research-sources-head"><h3>Sources pertinentes</h3><span>${(research.sources||[]).length} résultat(s)</span></div>
+  <div class="research-results">${(research.sources||[]).length?(research.sources||[]).map(source=>`<article class="source-card"><div class="source-meta"><span>${esc(source.sourceType||source.provider)} · ${esc(source.provider)}</span><span>${esc(source.dateLabel||"Date non précisée")}</span></div><h4><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a></h4><p>${esc(source.summary||"Aucun résumé disponible.")}</p><p class="source-why"><b>Pourquoi cette source ?</b> ${esc(source.whyRelevant||"À examiner avant de la retenir.")}</p><small>${esc(source.detail||"")}</small></article>`).join(""):`<div class="empty-state">Aucune source suffisamment pertinente n’a été retenue. Essaie une notion plus précise ou consulte les pistes institutionnelles ci-dessous.</div>`}</div>
+  ${(research.suggestions||[]).length?`<div class="research-suggestions"><h3>Pistes institutionnelles à consulter</h3><p>Ce sont des recherches ciblées sur des sites officiels, pas des articles déjà vérifiés.</p>${research.suggestions.map(source=>`<article class="source-card suggestion-card"><div class="source-meta"><span>${esc(source.provider)} · portail officiel</span><span>${esc(source.dateLabel)}</span></div><h4><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a></h4><p>${esc(source.summary)}</p><p class="source-why"><b>Pourquoi consulter ?</b> ${esc(source.whyRelevant)}</p></article>`).join("")}</div>`:""}
   </div>
   <div class="research-notes"><label class="detail-label" for="research-notes">NOTES ET ANALYSE</label><p class="research-help">Sépare les faits confirmés, les hypothèses et les points qui demandent encore une vérification. Les résultats trouvés ne sont pas automatiquement considérés comme vrais.</p><textarea id="research-notes" rows="7" placeholder="Faits à vérifier :\nHypothèses :\nQuestions ouvertes :\nSources à consulter en priorité…">${esc(research.notes||"")}</textarea><span class="research-saved" id="research-saved">${research.updatedAt?"Dossier sauvegardé":"Les notes seront sauvegardées automatiquement."}</span></div>
   <div class="card-actions"><button class="small-button" data-back-projects="true">← Retour aux projets</button></div>
@@ -82,11 +84,11 @@ async function runResearch(projectId){
  const button=document.querySelector("#research-submit");if(button){button.disabled=true;button.textContent="Recherche…";}
  const results=document.querySelector(".research-results");if(results)results.innerHTML='<div class="empty-state">Recherche dans les sources ouvertes…</div>';
  try{
-  const sources=await searchResearch(query);
+  const result=await searchResearch(query);
   const store=readStore(),project=store.projects.find(item=>item.id===projectId);if(!project)return;
-  project.research={...(project.research||{}),query,sources,updatedAt:new Date().toISOString()};
+  project.research={...(project.research||{}),query,sources:result.sources,suggestions:result.suggestions,topicLabel:result.topicLabel,searchTerms:result.searchTerms,updatedAt:new Date().toISOString()};
   saveStore(store);renderResearch(projectId);
-  notify(sources.length?"Recherche terminée. Vérifie les sources avant de retenir une information.":"Aucun résultat trouvé.");
+  notify(result.sources.length?"Recherche affinée. Vérifie les sources avant de retenir une information.":"Aucune source documentaire pertinente ; consulte les pistes officielles proposées.");
  }catch(error){if(results)results.innerHTML='<div class="empty-state">La recherche n’a pas abouti. Réessaie dans un instant.</div>';notify("Impossible de joindre les sources pour le moment.");}
 }
 
