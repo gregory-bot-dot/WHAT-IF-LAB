@@ -12,6 +12,19 @@ let searchTerm="";
 const STORAGE_KEY="what-if-lab-v1";
 const readStore=()=>{try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||{favorites:[],projects:[]};}catch{return {favorites:[],projects:[]};}};
 const saveStore=data=>localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+function addHistory(project,type,description){
+ project.history=Array.isArray(project.history)?project.history:[];
+ project.history.unshift({id:Date.now().toString(36),type,date:new Date().toISOString(),description});
+ project.updatedAt=new Date().toISOString();
+}
+function normalizeProjects(store){
+ store.projects.forEach(project=>{
+  if(!Array.isArray(project.history))project.history=[{id:"legacy-"+project.id,type:"project_created",date:project.createdAt||new Date().toISOString(),description:"Projet existant intégré à l’historique."}];
+  if(typeof project.archived!=="boolean")project.archived=false;
+  if(!project.updatedAt)project.updatedAt=project.createdAt||new Date().toISOString();
+ });
+ return store;
+}
 const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 const getIdea=id=>ideas.find(item=>item.id===id);
 const universeNames=idea=>idea.universes.map(id=>universes.find(u=>u.id===id)?.name).filter(Boolean);
@@ -27,7 +40,7 @@ function surprise(){ideaIndex=(ideaIndex+1)%ideas.length;showIdea(ideas[ideaInde
 function openWorkspace(page){
  homeContent.hidden=true;workspace.hidden=false;
  document.querySelectorAll(".nav-item").forEach(button=>button.classList.toggle("active",button.dataset.page===page));
- if(page==="ideas")renderIdeas();else if(page==="projects")renderProjects();else renderExplore();
+ if(page==="ideas")renderIdeas();else if(page==="projects")renderProjects();else if(page==="history")renderHistory();else renderExplore();
  window.scrollTo({top:0,behavior:"smooth"});
 }
 function showHome(){
@@ -54,11 +67,20 @@ function renderDetail(id){
  workspace.innerHTML=header("FICHE IDÉE","Une piste à creuser","Prends le temps d'explorer le sujet avant de lancer la production.")+`<article class="detail-panel"><span class="detail-label">${esc(tags)} · ${esc(idea.format)}</span><h2>${esc(idea.title)}</h2><p>${esc(idea.hook)}</p><p>${esc(idea.summary)}</p><div class="detail-facts"><div class="detail-fact"><b>${idea.duration} min</b><small>Durée visée</small></div><div class="detail-fact"><b>${esc(idea.visual)}</b><small>Potentiel visuel</small></div><div class="detail-fact"><b>${esc(idea.difficulty)}</b><small>Recherche</small></div></div><div class="card-actions"><button class="small-button primary" data-create-project="${idea.id}">＋ Créer un projet</button><button class="small-button" data-favorite="${idea.id}">${readStore().favorites.includes(id)?"★ Enregistrée":"☆ Garder dans mes idées"}</button><button class="small-button" data-page="explore">← Retour aux idées</button></div></article>`;
 }
 function renderProjects(){
- const projects=readStore().projects;
- workspace.innerHTML=header("ESPACE DE PRODUCTION","Mes projets",projects.length+" projet(s) sauvegardé(s) sur cet appareil.")+`<div class="library-grid">${projects.length?projects.map(project=>{const idea=getIdea(project.ideaId);return `<article class="project-card"><span class="project-status">${esc(project.status)}</span><h3>${esc(project.title)}</h3><p>${esc(idea?.hook||"Projet personnel")}</p><label class="detail-label" for="status-${esc(project.id)}">AVANCEMENT</label><select id="status-${esc(project.id)}" data-status="${esc(project.id)}"><option ${project.status==="À explorer"?"selected":""}>À explorer</option><option ${project.status==="Recherche"?"selected":""}>Recherche</option><option ${project.status==="Scénario"?"selected":""}>Scénario</option><option ${project.status==="Storyboard"?"selected":""}>Storyboard</option><option ${project.status==="Prêt à produire"?"selected":""}>Prêt à produire</option></select><div class="card-actions"><button class="small-button primary" data-research-project="${esc(project.id)}">Recherche documentaire</button><button class="small-button" data-detail="${esc(project.ideaId)}">Voir l'idée</button><button class="small-button" data-delete-project="${esc(project.id)}">Supprimer</button></div></article>`;}).join(""):`<div class="empty-state">Aucun projet pour le moment.<br>Ouvre une fiche idée et choisis « Créer un projet ».</div>`}</div>`;
+ const projects=normalizeProjects(readStore()).projects.filter(project=>!project.archived);
+ workspace.innerHTML=header("ESPACE DE PRODUCTION","Mes projets",projects.length+" projet(s) sauvegardé(s) sur cet appareil.")+`<div class="library-grid">${projects.length?projects.map(project=>{const idea=getIdea(project.ideaId);return `<article class="project-card"><span class="project-status">${esc(project.status)}</span><h3>${esc(project.title)}</h3><p>${esc(idea?.hook||"Projet personnel")}</p><label class="detail-label" for="status-${esc(project.id)}">AVANCEMENT</label><select id="status-${esc(project.id)}" data-status="${esc(project.id)}"><option ${project.status==="À explorer"?"selected":""}>À explorer</option><option ${project.status==="Recherche"?"selected":""}>Recherche</option><option ${project.status==="Scénario"?"selected":""}>Scénario</option><option ${project.status==="Storyboard"?"selected":""}>Storyboard</option><option ${project.status==="Prêt à produire"?"selected":""}>Prêt à produire</option></select><div class="card-actions"><button class="small-button primary" data-research-project="${esc(project.id)}">Recherche documentaire</button><button class="small-button" data-project-history="${esc(project.id)}">Historique</button><button class="small-button" data-archive-project="${esc(project.id)}">Archiver</button><button class="small-button" data-detail="${esc(project.ideaId)}">Voir l'idée</button><button class="small-button" data-delete-project="${esc(project.id)}">Supprimer</button></div></article>`;}).join(""):`<div class="empty-state">Aucun projet pour le moment.<br>Ouvre une fiche idée et choisis « Créer un projet ».</div>`}</div>`;
 }
 
-function getProject(id){return readStore().projects.find(project=>project.id===id);}
+function renderHistory(projectId=null){
+ const projects=normalizeProjects(readStore()).projects;
+ const events=projects.flatMap(project=>(project.history||[]).map(item=>({...item,projectId:project.id,projectTitle:project.title,archived:project.archived}))).filter(item=>!projectId||item.projectId===projectId).sort((x,y)=>new Date(y.date)-new Date(x.date));
+ const title=projectId?(projects.find(p=>p.id===projectId)?.title||"Historique du projet"):"Historique général";
+ const entries=events.map(item=>"<article class=\"history-entry\"><small>"+esc(new Date(item.date).toLocaleString("fr-FR"))+"</small><h3>"+esc(item.description)+"</h3><p>"+esc(item.projectTitle)+"</p></article>").join("");
+ const archived=projects.filter(project=>project.archived);
+ const archiveCards=archived.map(project=>"<article class=\"project-card\"><h3>"+esc(project.title)+"</h3><button class=\"small-button primary\" data-restore-project=\""+esc(project.id)+"\">Restaurer</button><button class=\"small-button\" data-project-history=\""+esc(project.id)+"\">Historique</button></article>").join("");
+ workspace.innerHTML=header("HISTORIQUE",""+title,events.length+" événement(s) enregistré(s).")+(projectId?"":"<h2>Archives</h2>"+(archiveCards||"<p>Aucun projet archivé.</p>"))+"<div class=\"history-list\">"+(entries||"<p>Aucun événement enregistré.</p>")+"</div><button class=\"small-button\" data-page=\"projects\">Retour aux projets</button>";
+}
+function getProject(id){return normalizeProjects(readStore()).projects.find(project=>project.id===id);}
 function renderResearch(projectId){
  const project=getProject(projectId);if(!project){renderProjects();return;}
  const idea=getIdea(project.ideaId),research=project.research||{};
@@ -88,6 +110,7 @@ async function runResearch(projectId){
   const result=await searchResearch(query);
   const store=readStore(),project=store.projects.find(item=>item.id===projectId);if(!project)return;
   project.research={...(project.research||{}),query,axes:result.axes||[],sources:result.sources,suggestions:result.suggestions,topicLabel:result.topicLabel,searchTerms:result.searchTerms,updatedAt:new Date().toISOString()};
+  addHistory(project,"research_completed","Recherche documentaire mise à jour : "+query);
   saveStore(store);renderResearch(projectId);
   notify(result.sources.length?"Recherche affinée. Vérifie les sources avant de retenir une information.":"Aucune source documentaire pertinente ; consulte les pistes officielles proposées.");
  }catch(error){if(results)results.innerHTML='<div class="empty-state">La recherche n’a pas abouti. Réessaie dans un instant.</div>';notify("Impossible de joindre les sources pour le moment.");}
@@ -102,7 +125,7 @@ function toggleFavorite(id){
 function createProject(id){
  const idea=getIdea(id);if(!idea)return;
  const store=readStore();if(store.projects.some(p=>p.ideaId===id)){notify("Ce projet existe déjà.");renderProjects();return;}
- store.projects.unshift({id:Date.now().toString(36),ideaId:id,title:idea.title,status:"À explorer",createdAt:new Date().toISOString()});
+ const project={id:Date.now().toString(36),ideaId:id,title:idea.title,status:"À explorer",createdAt:new Date().toISOString(),archived:false,history:[]};addHistory(project,"project_created","Projet créé");store.projects.unshift(project);
  saveStore(store);openWorkspace("projects");notify("Projet créé et sauvegardé !");
 }
 function setPage(page){
@@ -119,6 +142,9 @@ document.addEventListener("click",event=>{
  if(target.dataset.filter!==undefined){activeUniverse=target.dataset.filter;workspace.dataset.page="explore";renderExplore();return;}
  if(target.dataset.researchProject){renderResearch(target.dataset.researchProject);return;}
  if(target.dataset.backProjects!==undefined){openWorkspace("projects");return;}
+ if(target.dataset.projectHistory){renderHistory(target.dataset.projectHistory);return;}
+ if(target.dataset.archiveProject){const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===target.dataset.archiveProject);if(project){project.archived=true;addHistory(project,"project_archived","Projet archivé");saveStore(store);renderProjects();notify("Projet archivé.");}return;}
+ if(target.dataset.restoreProject){const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===target.dataset.restoreProject);if(project){project.archived=false;addHistory(project,"project_restored","Projet restauré");saveStore(store);renderHistory();notify("Projet restauré.");}return;}
  if(target.dataset.detail){workspace.dataset.page="detail";renderDetail(target.dataset.detail);return;}
  if(target.dataset.favorite){toggleFavorite(target.dataset.favorite);return;}
  if(target.dataset.createProject){createProject(target.dataset.createProject);return;}
@@ -126,4 +152,4 @@ document.addEventListener("click",event=>{
 });
 document.addEventListener("submit",event=>{if(event.target.id==="research-form"){event.preventDefault();runResearch(workspace.dataset.researchProject);}});
 document.addEventListener("input",event=>{if(event.target.id==="research-notes"){const store=readStore(),project=store.projects.find(item=>item.id===workspace.dataset.researchProject);if(project){project.research={...(project.research||{}),notes:event.target.value,updatedAt:new Date().toISOString()};saveStore(store);const saved=document.querySelector("#research-saved");if(saved)saved.textContent="Notes sauvegardées";}}if(event.target.id==="idea-search"){searchTerm=event.target.value;renderExplore();const input=document.querySelector("#idea-search");input?.focus();input?.setSelectionRange(searchTerm.length,searchTerm.length);}});
-document.addEventListener("change",event=>{const id=event.target.dataset.status;if(!id)return;const store=readStore(),project=store.projects.find(p=>p.id===id);if(project){project.status=event.target.value;saveStore(store);notify("Avancement mis à jour.");}});
+document.addEventListener("change",event=>{const id=event.target.dataset.status;if(!id)return;const store=readStore(),project=store.projects.find(p=>p.id===id);if(project){const previous=project.status;project.status=event.target.value;addHistory(project,"status_changed","Avancement : "+previous+" → "+project.status);saveStore(store);notify("Avancement mis à jour.");}});
