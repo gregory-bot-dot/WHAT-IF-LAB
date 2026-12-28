@@ -2,7 +2,7 @@ const clean = value => String(value ?? "").replace(/<[^>]*>/g, " ").replace(/&am
 const normalize = value => clean(value).toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const stopWords = new Set(["et","si","le","la","les","un","une","des","du","de","demain","aujourd","hui","notre","nos","monde","serait","seraient","que","quoi","comment","pourquoi","est","ce","se","son","sa","ses","dans","sur","avec","sans","plus","moins","disparait","disparaitre","disparaissait","disparition","impact","impacts","consequence","consequences"]);
 const topicRules = [
-  {id:"moon",test:/\b(lune|lunar|moon|satellite naturel)\b/i,label:"Lune : gravité, marées et équilibre terrestre",terms:["Lune","Moon","lunar","marée","tide","gravité","gravity","rotation terrestre","éclipse"],primary:["lune","moon","lunar","maree","tide"],wiki:["Lune marées gravité Terre","influence gravitationnelle Lune marées","rotation Terre influence Lune"],openAlex:["Moon tides Earth rotation lunar gravity","lunar tidal forces Earth"]},
+  {id:"moon",test:/\b(lune|lunar|moon|satellite naturel)\b/i,label:"Lune : gravité, marées et équilibre terrestre",terms:["Lune","Moon","lunar","marée","tide","gravité","gravity","rotation terrestre","éclipse","axe terrestre","Earth rotation","ocean tides","axial tilt","day length"],primary:["lune","moon","lunar","maree","tide","earth rotation","axe terrestre","rotation terrestre"],wiki:["Lune influence marées Terre","marées terrestres attraction gravitationnelle","rotation de la Terre axe inclinaison","absence de la Lune conséquences Terre"],openAlex:["Moon influence Earth tides ocean rotation","Earth tides lunar gravitational force","Earth rotation axial tilt Moon influence","lunar influence ocean tides Earth"]},
   {id:"mars",test:/\b(mars|martien|martienne)\b/i,label:"Mars : planète, atmosphère et exploration",terms:["Mars","atmosphère","eau","gravité","exploration"],primary:["mars","martien","martienne"],wiki:["Mars planète atmosphère eau","exploration Mars rover"],openAlex:["Mars atmosphere water planetary science","Mars exploration planetary geology"]},
   {id:"dino",test:/\b(dinosaure|dinosaures|dinosaur)\b/i,label:"Dinosaures : paléontologie et extinction",terms:["dinosaure","dinosaur","fossile","crétacé","extinction"],primary:["dinosaure","dinosaur","fossile","cretace"],wiki:["dinosaures fossiles extinction Crétacé","paléontologie dinosaures"],openAlex:["dinosaur fossils Cretaceous extinction","dinosaur paleontology"]},
   {id:"volcano",test:/\b(volcan|volcans|volcanique)\b/i,label:"Volcanisme : géologie et risques naturels",terms:["volcan","volcanique","magma","éruption","tectonique"],primary:["volcan","volcanique","magma","eruption"],wiki:["volcan magma éruption fonctionnement","volcanisme tectonique plaques"],openAlex:["volcanic eruptions magma tectonics","volcanology volcanic activity"]},
@@ -44,10 +44,13 @@ async function wikipediaSearch(query,topic){
   const settled=await Promise.allSettled(requests);
   const unique=new Map();
   settled.forEach(result=>{if(result.status==="fulfilled")result.value.forEach(item=>unique.set(item.url,item));});
-  return [...unique.values()].map(item=>{
+  const candidates=[...unique.values()].map(item=>{
     const relevance=scoreText(item.title,item.summary,topic);
     return {...item,...relevance,provider:"Wikipédia FR",sourceType:"Encyclopédie",detail:"Article encyclopédique — à recouper avec des sources spécialisées.",dateLabel:"Date de publication non fournie",whyRelevant:relevance.matched.length?"Le titre ou l’extrait mentionne : "+relevance.matched.slice(0,4).join(", ")+".":"Piste générale à examiner."};
-  }).filter(item=>item.score>=4&&(topic.id==="general"||item.matched.some(term=>(topic.primary||[]).map(normalize).includes(normalize(term))))).sort((x,y)=>y.score-x.score).slice(0,8);
+  }).sort((x,y)=>y.score-x.score);
+  const strict=candidates.filter(item=>item.score>=4&&(topic.id==="general"||item.matched.some(term=>(topic.primary||[]).map(normalize).includes(normalize(term)))));
+  const selected=strict.length?strict:candidates.slice(0,5).map(item=>({...item,relevanceLevel:"À vérifier",whyRelevant:"Cette page a été renvoyée par une recherche thématique liée au sujet, mais son lien exact avec la question doit être confirmé."}));
+  return selected.slice(0,8).map(item=>({...item,relevanceLevel:item.relevanceLevel||"Correspondance repérée"}));
 }
 function abstractFromIndex(index){
   if(!index)return "";
@@ -65,13 +68,16 @@ async function openAlexSearch(topic){
   });
   const settled=await Promise.allSettled(requests),unique=new Map();
   settled.forEach(result=>{if(result.status==="fulfilled")result.value.forEach(item=>unique.set(item.id,item));});
-  return [...unique.values()].map(item=>{
+  const candidates=[...unique.values()].map(item=>{
     const abstract=abstractFromIndex(item.abstract_inverted_index);
     const relevance=scoreText(item.title,abstract,topic);
     const authors=(item.authorships||[]).slice(0,3).map(author=>author.author?.display_name).filter(Boolean).join(", ");
     const landing=item.doi||item.primary_location?.landing_page_url||item.id;
     return {provider:"OpenAlex · recherche scientifique",sourceType:"Publication scientifique",title:item.title||"Publication sans titre",summary:abstract?abstract.slice(0,360)+(abstract.length>360?"…":""):(authors?"Auteurs : "+authors:"Publication scientifique référencée."),url:landing,detail:[item.publication_year?"Année : "+item.publication_year:"Année non précisée",authors?"Auteurs : "+authors:""].filter(Boolean).join(" · "),dateLabel:item.publication_year?String(item.publication_year):"Date non précisée",...relevance,whyRelevant:relevance.matched.length?"Le titre ou le résumé contient des notions liées à : "+relevance.matched.slice(0,4).join(", ")+".":"Correspondance à vérifier."};
-  }).filter(item=>item.score>=4&&(topic.id==="general"||item.matched.some(term=>(topic.primary||[]).map(normalize).includes(normalize(term))))).sort((x,y)=>y.score-x.score).slice(0,8);
+  }).sort((x,y)=>y.score-x.score);
+  const strict=candidates.filter(item=>item.score>=4&&(topic.id==="general"||item.matched.some(term=>(topic.primary||[]).map(normalize).includes(normalize(term)))));
+  const selected=strict.length?strict:candidates.slice(0,5).map(item=>({...item,relevanceLevel:"À vérifier",whyRelevant:"Cette publication a été renvoyée par une recherche scientifique liée au sujet, mais son lien exact avec la question doit être confirmé."}));
+  return selected.slice(0,8).map(item=>({...item,relevanceLevel:item.relevanceLevel||"Correspondance repérée"}));
 }
 function institutionalSuggestions(topic){
   if(topic.id!=="moon"&&topic.id!=="mars")return [];
