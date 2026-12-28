@@ -60,7 +60,7 @@ export async function fetchAngusMission(missionId) {
   const token = await auth.getIdToken();
   if (!token) throw new Error("ANGUS n’est pas connecté. Connecte-toi puis réessaie.");
   if (!missionId || String(missionId).length > 128) throw new Error("Identifiant de mission invalide.");
-  const base = API_URL.replace(/\\/missions\\/plan$/, "");
+  const base = API_URL.slice(0, API_URL.lastIndexOf("/"));
   const response = await fetch(base + "/" + encodeURIComponent(missionId), {
     method: "GET",
     headers: { "Authorization": "Bearer " + token }
