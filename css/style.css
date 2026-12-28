@@ -113,3 +113,14 @@ h1 span{color:var(--cyan)}
 .source-card small{color:#8190a8;font-size:10px}
 .research-notes textarea{width:100%;margin:12px 0 7px;min-height:150px;resize:vertical;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);padding:12px;font:inherit;font-size:13px;line-height:1.6}
 @media(max-width:600px){.research-search-row{flex-direction:column}.research-search-row button{min-height:44px}.source-meta{flex-direction:column;gap:4px}}
+
+/* Recherche documentaire V3 — pertinence et pistes officielles */
+.research-focus{border-left:2px solid var(--cyan);padding:10px 13px;background:rgba(131,229,232,.05);border-radius:0 9px 9px 0}
+.research-focus p{margin:6px 0;color:var(--text);font-size:13px}
+.research-focus small{color:var(--muted);font-size:11px}
+.source-why{padding:9px 10px;border-radius:8px;background:var(--panel2);color:#c7d5e8!important;margin:10px 0!important}
+.source-why b{color:var(--cyan)}
+.research-suggestions{display:grid;gap:10px}
+.research-suggestions h3{font:600 18px 'Space Grotesk',sans-serif;margin:0}
+.research-suggestions>p{font-size:11px;color:var(--muted);margin:0}
+.suggestion-card{border-style:dashed}
