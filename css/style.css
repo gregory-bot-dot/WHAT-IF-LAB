@@ -195,3 +195,14 @@ h1 span{color:var(--cyan)}
 .production-actions{display:flex;gap:10px;flex-wrap:wrap}
 .production-actions button{flex:1 1 220px}
 @media(max-width:600px){.production-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.production-section,.production-heading{padding:14px}.production-section dl{grid-template-columns:1fr;gap:4px}.production-section dd{margin-bottom:8px}.production-tech{grid-template-columns:1fr}}
+
+
+/* ANGUS account connection */
+.topbar-actions{display:flex;align-items:center;gap:14px}
+.angus-auth{display:flex;align-items:center;gap:9px}
+.angus-auth-status{font-size:10px;color:var(--muted);white-space:nowrap}
+.angus-auth-button{border:1px solid rgba(131,229,232,.4);border-radius:8px;padding:8px 11px;background:rgba(131,229,232,.08);color:var(--cyan);font:600 11px 'DM Sans',sans-serif;cursor:pointer;min-height:36px}
+.angus-auth-button:disabled{opacity:.55;cursor:wait}
+.angus-auth.is-connected .angus-auth-status{color:var(--lime)}
+.angus-auth.is-connected .angus-auth-button{border-color:rgba(200,242,139,.35);color:var(--lime)}
+@media(max-width:600px){.topbar-actions{gap:8px;align-items:flex-end;flex-direction:column}.angus-auth{gap:6px}.angus-auth-status{font-size:9px}.angus-auth-button{padding:7px 9px;min-height:32px}.version-label{font-size:9px}}
