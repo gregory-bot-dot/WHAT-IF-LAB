@@ -25,6 +25,17 @@ const panel = document.querySelector("#angus-auth");
 const status = document.querySelector("#angus-auth-status");
 const button = document.querySelector("#angus-auth-button");
 let lastAuthError = null;
+let resolveAuthReady;
+const authReady = new Promise(resolve => { resolveAuthReady = resolve; });
+
+window.ANGUS_AUTH = {
+  waitUntilReady: () => authReady,
+  getIdToken: async () => {
+    await authReady;
+    return auth.currentUser ? auth.currentUser.getIdToken() : null;
+  },
+  getUser: () => auth.currentUser
+};
 
 function showError(error) {
   const code = error?.code || "unknown";
@@ -82,5 +93,11 @@ if (panel && status && button) {
   });
 
   renderAuth(auth.currentUser);
-  onAuthStateChanged(auth, renderAuth, showError);
+  onAuthStateChanged(auth, user => {
+    renderAuth(user);
+    resolveAuthReady(user);
+  }, error => {
+    resolveAuthReady(null);
+    showError(error);
+  });
 }
