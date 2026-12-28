@@ -1,4 +1,5 @@
 import {universes,ideas} from "./data.js";
+import {searchResearch} from "./research.js";
 
 const universeGrid=document.querySelector("#universe-grid");
 const toast=document.querySelector("#toast");
@@ -54,8 +55,41 @@ function renderDetail(id){
 }
 function renderProjects(){
  const projects=readStore().projects;
- workspace.innerHTML=header("ESPACE DE PRODUCTION","Mes projets",projects.length+" projet(s) sauvegardé(s) sur cet appareil.")+`<div class="library-grid">${projects.length?projects.map(project=>{const idea=getIdea(project.ideaId);return `<article class="project-card"><span class="project-status">${esc(project.status)}</span><h3>${esc(project.title)}</h3><p>${esc(idea?.hook||"Projet personnel")}</p><label class="detail-label" for="status-${esc(project.id)}">AVANCEMENT</label><select id="status-${esc(project.id)}" data-status="${esc(project.id)}"><option ${project.status==="À explorer"?"selected":""}>À explorer</option><option ${project.status==="Recherche"?"selected":""}>Recherche</option><option ${project.status==="Scénario"?"selected":""}>Scénario</option><option ${project.status==="Storyboard"?"selected":""}>Storyboard</option><option ${project.status==="Prêt à produire"?"selected":""}>Prêt à produire</option></select><div class="card-actions"><button class="small-button" data-detail="${esc(project.ideaId)}">Voir l'idée</button><button class="small-button" data-delete-project="${esc(project.id)}">Supprimer</button></div></article>`;}).join(""):`<div class="empty-state">Aucun projet pour le moment.<br>Ouvre une fiche idée et choisis « Créer un projet ».</div>`}</div>`;
+ workspace.innerHTML=header("ESPACE DE PRODUCTION","Mes projets",projects.length+" projet(s) sauvegardé(s) sur cet appareil.")+`<div class="library-grid">${projects.length?projects.map(project=>{const idea=getIdea(project.ideaId);return `<article class="project-card"><span class="project-status">${esc(project.status)}</span><h3>${esc(project.title)}</h3><p>${esc(idea?.hook||"Projet personnel")}</p><label class="detail-label" for="status-${esc(project.id)}">AVANCEMENT</label><select id="status-${esc(project.id)}" data-status="${esc(project.id)}"><option ${project.status==="À explorer"?"selected":""}>À explorer</option><option ${project.status==="Recherche"?"selected":""}>Recherche</option><option ${project.status==="Scénario"?"selected":""}>Scénario</option><option ${project.status==="Storyboard"?"selected":""}>Storyboard</option><option ${project.status==="Prêt à produire"?"selected":""}>Prêt à produire</option></select><div class="card-actions"><button class="small-button primary" data-research-project="${esc(project.id)}">Recherche documentaire</button><button class="small-button" data-detail="${esc(project.ideaId)}">Voir l'idée</button><button class="small-button" data-delete-project="${esc(project.id)}">Supprimer</button></div></article>`;}).join(""):`<div class="empty-state">Aucun projet pour le moment.<br>Ouvre une fiche idée et choisis « Créer un projet ».</div>`}</div>`;
 }
+
+function getProject(id){return readStore().projects.find(project=>project.id===id);}
+function renderResearch(projectId){
+ const project=getProject(projectId);if(!project){renderProjects();return;}
+ const idea=getIdea(project.ideaId),research=project.research||{};
+ workspace.dataset.page="research";workspace.dataset.researchProject=projectId;
+ workspace.innerHTML=header("DOSSIER DOCUMENTAIRE","Recherche","Rassemble des sources à examiner avant d'écrire le scénario.")+`
+ <div class="research-panel">
+  <div class="research-topic"><span class="detail-label">SUJET DU PROJET</span><h2>${esc(project.title)}</h2><p>${esc(idea?.hook||"")}</p></div>
+  <form class="research-search" id="research-form">
+   <label class="detail-label" for="research-query">QUE VEUX-TU APPROFONDIR ?</label>
+   <div class="research-search-row"><input class="search-field" id="research-query" value="${esc(research.query||project.title)}" placeholder="Ex. conséquences sur les marées"><button class="small-button primary" id="research-submit" type="submit">Lancer la recherche</button></div>
+  </form>
+  <div class="research-sources-head"><h3>Sources trouvées</h3><span>${(research.sources||[]).length} résultat(s)</span></div>
+  <div class="research-results">${(research.sources||[]).length?(research.sources||[]).map(source=>`<article class="source-card"><div class="source-meta"><span>${esc(source.provider)}</span><span>${esc(source.dateLabel||"Date non précisée")}</span></div><h4><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a></h4><p>${esc(source.summary||"Aucun résumé disponible.")}</p><small>${esc(source.detail||"")}</small></article>`).join(""):`<div class="empty-state">Aucune source pour le moment. Lance une recherche pour commencer ton dossier.</div>`}
+  </div>
+  <div class="research-notes"><label class="detail-label" for="research-notes">NOTES ET ANALYSE</label><p class="research-help">Sépare les faits confirmés, les hypothèses et les points qui demandent encore une vérification. Les résultats trouvés ne sont pas automatiquement considérés comme vrais.</p><textarea id="research-notes" rows="7" placeholder="Faits à vérifier :\nHypothèses :\nQuestions ouvertes :\nSources à consulter en priorité…">${esc(research.notes||"")}</textarea><span class="research-saved" id="research-saved">${research.updatedAt?"Dossier sauvegardé":"Les notes seront sauvegardées automatiquement."}</span></div>
+  <div class="card-actions"><button class="small-button" data-back-projects="true">← Retour aux projets</button></div>
+ </div>`;
+}
+async function runResearch(projectId){
+ const query=document.querySelector("#research-query")?.value.trim();if(!query)return notify("Saisis un sujet de recherche.");
+ const button=document.querySelector("#research-submit");if(button){button.disabled=true;button.textContent="Recherche…";}
+ const results=document.querySelector(".research-results");if(results)results.innerHTML='<div class="empty-state">Recherche dans les sources ouvertes…</div>';
+ try{
+  const sources=await searchResearch(query);
+  const store=readStore(),project=store.projects.find(item=>item.id===projectId);if(!project)return;
+  project.research={...(project.research||{}),query,sources,updatedAt:new Date().toISOString()};
+  saveStore(store);renderResearch(projectId);
+  notify(sources.length?"Recherche terminée. Vérifie les sources avant de retenir une information.":"Aucun résultat trouvé.");
+ }catch(error){if(results)results.innerHTML='<div class="empty-state">La recherche n’a pas abouti. Réessaie dans un instant.</div>';notify("Impossible de joindre les sources pour le moment.");}
+}
+
 function toggleFavorite(id){
  const store=readStore(),index=store.favorites.indexOf(id);
  if(index>=0)store.favorites.splice(index,1);else store.favorites.push(id);
@@ -80,10 +114,13 @@ document.addEventListener("click",event=>{
  if(target.dataset.page){setPage(target.dataset.page);return;}
  if(target.dataset.universe){activeUniverse=target.dataset.universe;searchTerm="";workspace.dataset.page="explore";openWorkspace("explore");return;}
  if(target.dataset.filter!==undefined){activeUniverse=target.dataset.filter;workspace.dataset.page="explore";renderExplore();return;}
+ if(target.dataset.researchProject){renderResearch(target.dataset.researchProject);return;}
+ if(target.dataset.backProjects!==undefined){openWorkspace("projects");return;}
  if(target.dataset.detail){workspace.dataset.page="detail";renderDetail(target.dataset.detail);return;}
  if(target.dataset.favorite){toggleFavorite(target.dataset.favorite);return;}
  if(target.dataset.createProject){createProject(target.dataset.createProject);return;}
  if(target.dataset.deleteProject){const store=readStore();store.projects=store.projects.filter(p=>p.id!==target.dataset.deleteProject);saveStore(store);renderProjects();notify("Projet supprimé.");}
 });
-document.addEventListener("input",event=>{if(event.target.id==="idea-search"){searchTerm=event.target.value;renderExplore();const input=document.querySelector("#idea-search");input?.focus();input?.setSelectionRange(searchTerm.length,searchTerm.length);}});
+document.addEventListener("submit",event=>{if(event.target.id==="research-form"){event.preventDefault();runResearch(workspace.dataset.researchProject);}});
+document.addEventListener("input",event=>{if(event.target.id==="research-notes"){const store=readStore(),project=store.projects.find(item=>item.id===workspace.dataset.researchProject);if(project){project.research={...(project.research||{}),notes:event.target.value,updatedAt:new Date().toISOString()};saveStore(store);const saved=document.querySelector("#research-saved");if(saved)saved.textContent="Notes sauvegardées";}}if(event.target.id==="idea-search"){searchTerm=event.target.value;renderExplore();const input=document.querySelector("#idea-search");input?.focus();input?.setSelectionRange(searchTerm.length,searchTerm.length);}});
 document.addEventListener("change",event=>{const id=event.target.dataset.status;if(!id)return;const store=readStore(),project=store.projects.find(p=>p.id===id);if(project){project.status=event.target.value;saveStore(store);notify("Avancement mis à jour.");}});
