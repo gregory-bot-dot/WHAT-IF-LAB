@@ -75,5 +75,26 @@ export async function fetchAngusMission(missionId) {
   const events = Array.isArray(eventsData.events) ? eventsData.events :
     Array.isArray(eventsData.items) ? eventsData.items :
     Array.isArray(eventsData) ? eventsData : [];
-  return { ...missionData, events };
+  const stepEvents = Array.isArray(eventsData.stepEvents) ? eventsData.stepEvents :
+    Array.isArray(missionData.stepEvents) ? missionData.stepEvents : [];
+  return { ...missionData, events, stepEvents };
+}
+
+
+export async function advanceAngusMission(missionId) {
+  const auth = window.ANGUS_AUTH;
+  if (!auth) throw new Error("Le module de connexion ANGUS n’est pas prêt. Recharge la page.");
+  const token = await auth.getIdToken();
+  if (!token) throw new Error("ANGUS n’est pas connecté. Connecte-toi puis réessaie.");
+  if (!missionId || String(missionId).length > 128) throw new Error("Identifiant de mission invalide.");
+  const base = API_URL.slice(0, API_URL.lastIndexOf("/"));
+  const response = await fetch(base + "/" + encodeURIComponent(missionId) + "/advance", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + token }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.status === "error") {
+    throw new Error(data.message || ("ANGUS a répondu avec le code " + response.status));
+  }
+  return data;
 }
