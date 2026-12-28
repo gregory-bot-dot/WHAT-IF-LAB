@@ -2,12 +2,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/fireba
 import {
   getAuth,
   GoogleAuthProvider,
-  signInWithRedirect,
-  getRedirectResult,
+  signInWithPopup,
   onAuthStateChanged,
-  signOut,
-  setPersistence,
-  browserLocalPersistence
+  signOut
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -36,7 +33,10 @@ function showError(error) {
     "auth/operation-not-allowed": "Google Auth à activer dans Firebase",
     "auth/web-storage-unsupported": "Stockage du navigateur indisponible",
     "auth/network-request-failed": "Erreur réseau pendant la connexion",
-    "auth/redirect-cancelled-by-user": "Connexion Google interrompue"
+    "auth/redirect-cancelled-by-user": "Connexion Google interrompue",
+    "auth/popup-closed-by-user": "Fenêtre Google fermée avant la fin de la connexion",
+    "auth/popup-blocked": "Safari a bloqué la fenêtre Google. Autorise les fenêtres surgissantes puis réessaie",
+    "auth/cancelled-popup-request": "Une autre fenêtre de connexion est déjà ouverte"
   };
   lastAuthError = messages[code] || "Erreur de connexion (" + code + ")";
   if (status) status.textContent = lastAuthError;
@@ -73,24 +73,14 @@ if (panel && status && button) {
         await signOut(auth);
         lastAuthError = null;
       } else {
-        await setPersistence(auth, browserLocalPersistence);
-        await signInWithRedirect(auth, provider);
+        const result = await signInWithPopup(auth, provider);
+        renderAuth(result.user);
       }
     } catch (error) {
       showError(error);
     }
   });
 
-  async function restoreSession() {
-    try {
-      const result = await getRedirectResult(auth);
-      renderAuth(result?.user || auth.currentUser);
-    } catch (error) {
-      showError(error);
-      renderAuth(auth.currentUser);
-    }
-    onAuthStateChanged(auth, renderAuth, showError);
-  }
-
-  restoreSession();
+  renderAuth(auth.currentUser);
+  onAuthStateChanged(auth, renderAuth, showError);
 }
