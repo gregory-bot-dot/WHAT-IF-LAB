@@ -1,4 +1,4 @@
-const clean = value => String(value ?? "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+const clean = value => String(value ?? "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&#039;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
 const normalize = value => clean(value).toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const stopWords = new Set(["et","si","le","la","les","un","une","des","du","de","demain","aujourd","hui","notre","nos","monde","serait","seraient","que","quoi","comment","pourquoi","est","ce","se","son","sa","ses","dans","sur","avec","sans","plus","moins","disparait","disparaitre","disparaissait","disparition","impact","impacts","consequence","consequences"]);
 const topicRules = [
@@ -79,6 +79,32 @@ async function openAlexSearch(topic){
   const selected=strict.length?strict:candidates.slice(0,5).map(item=>({...item,relevanceLevel:"À vérifier",whyRelevant:"Cette publication a été renvoyée par une recherche scientifique liée au sujet, mais son lien exact avec la question doit être confirmé."}));
   return selected.slice(0,8).map(item=>({...item,relevanceLevel:item.relevanceLevel||"Correspondance repérée"}));
 }
+
+const moonAxes=[
+ {id:"gravity",label:"1. Gravité et marées",description:"Ce qui changerait dans les océans et les forces exercées sur la Terre.",terms:["Lune","Moon","lunar","marée","tide","gravité","gravity","ocean tides","tidal force"],primary:["lune","moon","lunar","maree","tide"],wiki:["marée terrestre attraction Lune","force de marée système Terre Lune"],openAlex:["lunar gravitational force ocean tides Earth","Earth ocean tides Moon gravitational influence"],sites:["nasa.gov","noaa.gov"]},
+ {id:"balance",label:"2. Équilibre et axe de la Terre",description:"Le rôle de la Lune dans la stabilité de l’inclinaison de l’axe terrestre, à long terme.",terms:["Lune","Moon","lunar","axe terrestre","obliquité","axial tilt","stability","rotation terrestre"],primary:["moon","lunar","axe terrestre","axial tilt","obliquite"],wiki:["Lune stabilisation inclinaison axe Terre","obliquité terrestre stabilité axe"],openAlex:["Moon stabilizing Earth's obliquity axial tilt","Earth obliquity stability lunar influence"],sites:["nasa.gov","esa.int"]},
+ {id:"rotation",label:"3. Rotation et durée des journées",description:"Les échanges d’énergie entre la Terre et la Lune et l’évolution de la durée du jour.",terms:["Lune","Moon","lunar","rotation terrestre","durée du jour","day length","tidal braking","freinage des marées"],primary:["moon","lunar","rotation","day length","tidal"],wiki:["freinage des marées rotation Terre Lune","durée du jour évolution marées lunaires"],openAlex:["lunar tidal braking Earth rotation length of day","Earth Moon angular momentum tidal evolution"],sites:["nasa.gov","esa.int"]},
+ {id:"life",label:"4. Vie et écosystèmes",description:"Les habitats côtiers, les organismes soumis aux marées et les rythmes naturels.",terms:["Lune","Moon","lunar","marée","intertidal","écosystème","coastal","organismes marins"],primary:["moon","lunar","maree","intertidal","ecosystem","coastal"],wiki:["écosystème estran marées organismes marins","rythmes biologiques marées espèces marines"],openAlex:["intertidal ecosystems lunar tidal rhythms marine species","coastal ecosystems tidal cycles marine organisms"],sites:["noaa.gov","nasa.gov"]}
+];
+function axisTopic(axis){return {...axis,id:"moon",queriesWiki:axis.wiki,queriesOpenAlex:axis.openAlex};}
+function axisSuggestions(axis){
+ const q=axis.terms.slice(0,6).join(" ");
+ return axis.sites.map(site=>({provider:site.toUpperCase(),sourceType:"Recherche sur un site institutionnel",title:"Explorer les ressources "+site.toUpperCase()+" — "+axis.label,summary:"Recherche ciblée sur le site institutionnel. Il s’agit d’une page de résultats, pas d’un article déjà vérifié.",url:"https://duckduckgo.com/?q="+encodeURIComponent("site:"+site+" "+q),dateLabel:"Recherche à effectuer",whyRelevant:"Piste institutionnelle à ouvrir, puis à vérifier selon le contenu et la date de publication."}));
+}
+async function searchMoonDossier(){
+ const axes=await Promise.all(moonAxes.map(async axis=>{
+  const topic=axisTopic(axis);
+  const settled=await Promise.allSettled([wikipediaSearch(axis.label,topic),openAlexSearch(topic)]);
+  const wiki=settled[0].status==="fulfilled"?settled[0].value:[];
+  const papers=settled[1].status==="fulfilled"?settled[1].value:[];
+  const unique=new Map();
+  [...papers.slice(0,4),...wiki.slice(0,3)].forEach(source=>{if(source.url&&!unique.has(source.url))unique.set(source.url,source);});
+  const sources=[...unique.values()];
+  return {id:axis.id,label:axis.label,description:axis.description,sources,suggestions:axisSuggestions(axis)};
+ }));
+ return {axes,topicLabel:"Dossier Lune : quatre angles complémentaires",searchTerms:[...new Set(moonAxes.flatMap(axis=>axis.terms))].slice(0,16),sources:axes.flatMap(axis=>axis.sources),suggestions:axes.flatMap(axis=>axis.suggestions)};
+}
+
 function institutionalSuggestions(topic){
   if(topic.id!=="moon"&&topic.id!=="mars")return [];
   const query=(topic.terms||[]).slice(0,5).join(" ");
@@ -89,6 +115,7 @@ function institutionalSuggestions(topic){
 }
 export async function searchResearch(query){
   const topic=analyzeTopic(query);
+  if(topic.id==="moon")return searchMoonDossier();
   const settled=await Promise.allSettled([wikipediaSearch(query,topic),openAlexSearch(topic)]);
   const sources=settled.flatMap(result=>result.status==="fulfilled"?result.value:[]);
   const unique=new Map();
