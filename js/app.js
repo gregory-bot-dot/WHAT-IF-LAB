@@ -1,4 +1,4 @@
-import {renderScenario,generateScenario} from "./scenario.js?v=6";
+import {renderScenario,generateScenario} from "./scenario.js?v=7";
 import {renderProduction,buildProductionPackage} from "./production.js?v=1";
 import {universes,ideas} from "./data.js";
 import {searchResearch} from "./research.js";
