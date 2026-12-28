@@ -1,4 +1,5 @@
-import {renderScenario,generateScenario} from "./scenario.js?v=5";
+import {renderScenario,generateScenario} from "./scenario.js?v=6";
+import {renderProduction,buildProductionPackage} from "./production.js?v=1";
 import {universes,ideas} from "./data.js";
 import {searchResearch} from "./research.js";
 
@@ -125,6 +126,7 @@ function renderHistory(projectId=null){
  workspace.innerHTML=header("HISTORIQUE",""+title,events.length+" événement(s) enregistré(s).")+(projectId?"":"<h2>Archives</h2>"+(archiveCards||"<p>Aucun projet archivé.</p>"))+"<div class=\"history-list\">"+(entries||"<p>Aucun événement enregistré.</p>")+"</div><button class=\"small-button\" data-page=\"projects\">Retour aux projets</button>";
 }
 function renderScenarioPage(projectId){const project=getProject(projectId);if(!project){renderProjects();return;}workspace.dataset.page="scenario";workspace.dataset.scenarioProject=projectId;workspace.innerHTML=header("ATELIER DE CRÉATION","Scénario vidéo","Transforme ton dossier documentaire en script et storyboard.")+renderScenario(project);}
+function renderProductionPage(projectId){const project=getProject(projectId);if(!project?.scenario){renderScenarioPage(projectId);return;}workspace.dataset.page="production";workspace.dataset.scenarioProject=projectId;workspace.innerHTML=header("ATELIER DE CRÉATION","Dossier de production","Brief de fabrication structuré pour VIDEO-STUDIO.")+renderProduction(project);}
 function getProject(id){return normalizeProjects(readStore()).projects.find(project=>project.id===id);}
 function renderResearch(projectId){
  const project=getProject(projectId);if(!project){renderProjects();return;}
@@ -201,6 +203,15 @@ document.addEventListener("click",event=>{
   project.scenario.settings.duration=elapsed;project.scenario.updatedAt=new Date().toISOString();
   addHistory(project,"storyboard_edited",target.id==="scenario-add-scene"?"Ajout d’une scène": "Storyboard modifié : "+(action||"action"));
   saveStore(store);renderScenarioPage(project.id);notify("Storyboard mis à jour.");return;
+ }
+ if(target.id==="scenario-open-production"){renderProductionPage(workspace.dataset.scenarioProject);return;}
+ if(target.id==="production-back-scenario"){renderScenarioPage(workspace.dataset.scenarioProject);return;}
+ if(target.id==="production-export"){
+  const project=getProject(workspace.dataset.scenarioProject);if(!project?.scenario)return;
+  const payload=buildProductionPackage(project),blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download="video-studio-"+String(project.id).replace(/[^a-z0-9_-]/gi,"-")+".json";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const store=readStore(),saved=store.projects.find(p=>p.id===project.id);if(saved){addHistory(saved,"production_exported","Dossier de production exporté pour VIDEO-STUDIO");saveStore(store);}
+  notify("Dossier de production exporté.");return;
  }
  if(target.id==="scenario-save-version"){const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject);if(project){createProjectVersion(project,"Version du scénario");saveStore(store);notify("Version du scénario sauvegardée.");}return;}
  if(target.id==="scenario-back-project"){openWorkspace("projects");return;}
