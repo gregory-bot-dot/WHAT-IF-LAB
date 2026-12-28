@@ -91,6 +91,26 @@ function axisSuggestions(axis){
  const q=axis.terms.slice(0,6).join(" ");
  return axis.sites.map(site=>({provider:site.toUpperCase(),sourceType:"Recherche sur un site institutionnel",title:"Explorer les ressources "+site.toUpperCase()+" — "+axis.label,summary:"Recherche ciblée sur le site institutionnel. Il s’agit d’une page de résultats, pas d’un article déjà vérifié.",url:"https://duckduckgo.com/?q="+encodeURIComponent("site:"+site+" "+q),dateLabel:"Recherche à effectuer",whyRelevant:"Piste institutionnelle à ouvrir, puis à vérifier selon le contenu et la date de publication."}));
 }
+
+function classifyAxisSource(source,axis){
+ const title=normalize(source.title),body=normalize(source.summary),all=title+" "+body;
+ const has=terms=>terms.some(term=>all.includes(normalize(term)));
+ const titleHas=terms=>terms.some(term=>title.includes(normalize(term)));
+ const rules={
+  gravity:{core:["maree","tide","gravitation","gravitational","tidal force"],moon:["lune","moon","lunar"],direct:()=>titleHas(["maree","tide","tidal force"])&&has(["lune","moon","lunar","gravitation"])},
+  balance:{core:["obliquite","obliquity","axial tilt","inclinaison","stability","stabilite"],moon:["lune","moon","lunar"],direct:()=>has(["obliquite","obliquity","axial tilt"])&&has(["lune","moon","lunar"])},
+  rotation:{core:["rotation","length of day","day length","tidal braking","freinage","angular momentum"],moon:["lune","moon","lunar","earth-moon"],direct:()=>has(["rotation","length of day","day length","tidal braking","freinage"])&&has(["lune","moon","lunar","earth-moon"])},
+  life:{core:["intertidal","ecosystem","ecosystems","marine","coastal","organism"],moon:["lune","moon","lunar","tide","maree"],direct:()=>has(["intertidal","ecosystem","ecosystems","marine","coastal"])&&has(["lune","moon","lunar","tide","maree"])}
+ };
+ const rule=rules[axis.id];if(!rule)return {...source,relevanceLevel:"À vérifier",relevanceRank:3};
+ const coreCount=rule.core.filter(term=>all.includes(normalize(term))).length;
+ const lunar=rule.moon.some(term=>all.includes(normalize(term)));
+ let relevanceLevel="À vérifier",relevanceRank=3;
+ if(rule.direct()){relevanceLevel="Directement pertinente";relevanceRank=1;}
+ else if(coreCount>=2||(coreCount>=1&&lunar)){relevanceLevel="Complémentaire";relevanceRank=2;}
+ return {...source,relevanceLevel,relevanceRank,whyRelevant:relevanceLevel==="Directement pertinente"?"Le titre ou le résumé relie explicitement les notions centrales de cet axe.":relevanceLevel==="Complémentaire"?"Cette source éclaire une notion utile de cet axe, mais ne traite pas directement le scénario de disparition de la Lune.":"La recherche l’a repérée par proximité thématique ; vérifie le lien réel avant de l’utiliser."};
+}
+
 async function searchMoonDossier(){
  const axes=await Promise.all(moonAxes.map(async axis=>{
   const topic=axisTopic(axis);
@@ -99,7 +119,7 @@ async function searchMoonDossier(){
   const papers=settled[1].status==="fulfilled"?settled[1].value:[];
   const unique=new Map();
   [...papers.slice(0,4),...wiki.slice(0,3)].forEach(source=>{if(source.url&&!unique.has(source.url))unique.set(source.url,source);});
-  const sources=[...unique.values()];
+  const sources=[...unique.values()].map(source=>classifyAxisSource(source,axis)).sort((a,b)=>a.relevanceRank-b.relevanceRank||b.score-a.score);
   return {id:axis.id,label:axis.label,description:axis.description,sources,suggestions:axisSuggestions(axis)};
  }));
  return {axes,topicLabel:"Dossier Lune : quatre angles complémentaires",searchTerms:[...new Set(moonAxes.flatMap(axis=>axis.terms))].slice(0,16),sources:axes.flatMap(axis=>axis.sources),suggestions:axes.flatMap(axis=>axis.suggestions)};
