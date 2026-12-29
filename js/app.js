@@ -1,4 +1,5 @@
 import {renderScenario,generateScenario} from "./scenario.js?v=7";
+import {getFinalAngusResult,renderResultDetails,buildResultHtml,formatRawResult,resultContent} from "./angus-result.js?v=1";
 import {renderProduction,buildProductionPackage} from "./production.js?v=1";
 import {universes,ideas} from "./data.js";
 import {searchResearch} from "./research.js";
@@ -57,7 +58,9 @@ function showHome(){
 }
 function header(kicker,title,copy){return `<div class="workspace-head"><div><span class="eyebrow">${kicker}</span><h1>${title}</h1><p>${copy}</p></div><button class="back-button" data-page="home" type="button">← Accueil</button></div>`;}
 function renderAngusMission(project){
- const result=project.angusMission;if(!result)return "";
+ const final=getFinalAngusResult(project.angusMissionDetails?.mission);
+ const result=project.angusMission;if(!result&&!final)return "";
+ if(final)return '<section class="research-focus angus-mission-card"><span class="detail-label">MISSION ANGUS TERMINÉE</span><p>'+esc(final.title)+'</p><div class="card-actions"><button class="small-button primary angus-view-button" data-open-dossier="'+esc(project.id)+'">Lire le résultat</button><button class="small-button" data-view-angus="'+esc(project.id)+'">Voir le suivi</button></div></section>';
  const mission=result.mission||{},missionId=mission.id||project.angusMissionId;
  const clarification=result.clarification?(typeof result.clarification==="string"?result.clarification:(result.clarification.question||"ANGUS demande une précision.")):"";
  return '<section class="research-focus angus-mission-card"><span class="detail-label">MISSION ANGUS</span><p>'+esc(mission.title||result.status||result.metadata?.stage||"Mission préparée")+'</p>'+(missionId?'<small>Mission : '+esc(missionId)+'</small>':"")+(clarification?'<p>'+esc(clarification)+'</p>':"")+(missionId?'<button class="small-button primary angus-view-button" data-view-angus="'+esc(project.id)+'">Voir la mission dans WHAT IF LAB</button>':"")+'</section>';
@@ -139,10 +142,46 @@ function renderScenarioPage(projectId){const project=getProject(projectId);if(!p
 function renderProductionPage(projectId){const project=getProject(projectId);if(!project?.scenario){renderScenarioPage(projectId);return;}workspace.dataset.page="production";workspace.dataset.scenarioProject=projectId;workspace.innerHTML=header("ATELIER DE CRÉATION","Dossier de production","Brief de fabrication structuré pour VIDEO-STUDIO.")+renderProduction(project);}
 function getProject(id){return normalizeProjects(readStore()).projects.find(project=>project.id===id);}
 
-function formatAngusValue(value){
- if(value===undefined||value===null||value==="")return "";
- if(typeof value==="string")return value;
- try{return JSON.stringify(value,null,2);}catch{return String(value);}
+function renderAngusDossierPage(projectId){
+ const project=getProject(projectId),mission=project?.angusMissionDetails?.mission;
+ const final=getFinalAngusResult(mission);
+ if(!project||!final){renderAngusMissionPage(projectId);return;}
+ workspace.dataset.page="angus-dossier";workspace.dataset.angusMissionProject=projectId;
+ const title=mission.title||project.title||"Dossier ANGUS";
+ workspace.innerHTML=header("RÉSULTAT DE LA MISSION",/vérification finale|livraison|dossier final/i.test(final.title)?"Dossier final":"Résultat","")+
+ '<section class="dossier-page"><div class="dossier-heading"><span class="angus-status-pill done">Mission terminée</span><h2>'+esc(title)+'</h2><p>'+esc(final.title)+'</p></div>'+
+ '<div class="dossier-actions"><button class="small-button primary" data-copy-dossier="'+esc(projectId)+'">Copier le texte</button><button class="small-button" data-download-dossier="'+esc(projectId)+'">Télécharger le dossier</button><button class="small-button" data-back-mission="'+esc(projectId)+'">Retour au suivi</button></div>'+
+ '<p class="dossier-action-status" id="dossier-action-status" role="status" aria-live="polite"></p>'+
+ '<div id="dossier-reading-content">'+renderResultDetails(final.result)+'</div>'+
+ '<details class="dossier-technical"><summary>Données originales (JSON)</summary><button class="small-button" data-export-dossier-json="'+esc(projectId)+'">Exporter les données JSON</button><pre>'+esc(formatRawResult(final.result))+'</pre></details></section>';
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+function downloadAngusDossier(projectId,json=false){
+ const project=getProject(projectId),mission=project?.angusMissionDetails?.mission,final=getFinalAngusResult(mission);
+ if(!final)return;
+ const title=mission.title||project.title||"Dossier ANGUS";
+ const raw=json?JSON.stringify({title,stepTitle:final.title,result:final.result},null,2):buildResultHtml(title,final.result);
+ const url=URL.createObjectURL(new Blob([raw],{type:json?"application/json":"text/html;charset=utf-8"}));
+ const link=document.createElement("a");
+ const filename=String(title).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,80)||"dossier-angus";
+ link.href=url;link.download=filename+(json?".json":".html");
+ document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function copyAngusDossier(projectId){
+ const status=document.querySelector("#dossier-action-status");
+ const final=getFinalAngusResult(getProject(projectId)?.angusMissionDetails?.mission);
+ if(!final||!status)return;
+ const text=document.querySelector("#dossier-reading-content")?.innerText||resultContent(final.result);
+ try{
+  if(!navigator.clipboard?.writeText)throw new Error("clipboard unavailable");
+  await navigator.clipboard.writeText(text);
+  status.textContent="Dossier copié.";
+ }catch{
+  const area=document.createElement("textarea");area.value=text;area.setAttribute("readonly","");area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);
+  area.focus();area.select();area.setSelectionRange(0,area.value.length);
+  let copied=false;try{copied=document.execCommand("copy");}catch{}area.remove();
+  status.textContent=copied?"Dossier copié.":"Copie indisponible : tu peux télécharger le dossier ou sélectionner le texte.";
+ }
 }
 function getAngusApprovalInfo(missionData,nextAction=null){
  const steps=Array.isArray(missionData?.mission?.steps)?missionData.mission.steps:[];
@@ -156,6 +195,7 @@ function renderAngusMissionPage(projectId){
  const project=getProject(projectId),missionData=project?.angusMissionDetails;
  if(!project||!missionData?.mission){renderProjects();return;}
  const mission=missionData.mission,steps=Array.isArray(mission.steps)?mission.steps:[];
+ const final=getFinalAngusResult(mission);
  const statusLabels={draft:"Brouillon",planned:"Planifiée",awaiting_approval:"En attente d’approbation",awaiting_input:"En attente de réponse",running:"En cours",paused:"En pause",completed:"Terminée",failed:"Échec",cancelled:"Annulée",pending:"En attente",ready:"Prête",needs_input:"Réponse nécessaire",skipped:"Ignorée"};
  const statusClass={completed:"done",running:"active",ready:"ready",awaiting_approval:"waiting",awaiting_input:"waiting",failed:"error",paused:"waiting",planned:"waiting"};
  const done=steps.filter(step=>["completed","done","success"].includes(step.status)).length;
@@ -178,7 +218,7 @@ function renderAngusMissionPage(projectId){
   const label=step.status==="ready"?"Prête à démarrer":statusLabels[step.status]||step.status||"État inconnu";
   const stateClass=statusClass[step.status]||"pending";
   const hint=stepHint(step);
-  return '<details class="angus-step-card" '+(index===0?'open':"")+'><summary><span class="angus-step-number">'+String(index+1).padStart(2,"0")+'</span><span class="angus-step-main"><b>'+esc(step.title||"Étape sans titre")+'</b><small>'+esc(label)+'</small>'+(hint?'<small class="angus-step-reason">'+esc(hint)+'</small>':"")+'</span><span class="angus-step-indicator '+stateClass+'"></span><span class="angus-step-chevron">⌄</span></summary><div class="angus-step-content"><p>'+esc(step.description||"Aucune description disponible.")+'</p>'+(Array.isArray(step.dependsOn)&&step.dependsOn.length?'<div class="angus-step-dependencies"><b>Dépendances</b><ul>'+step.dependsOn.map(id=>{const dependency=stepsById.get(id);return dependency?'<li>'+esc(dependency.title)+' — '+esc(statusLabels[dependency.status]||dependency.status||"État inconnu")+'</li>':"";}).join("")+'</ul></div>':"")+(step.result!==undefined?'<div class="angus-step-result"><b>Résultat</b><pre>'+esc(formatAngusValue(step.result))+'</pre></div>':"")+(step.error?'<p class="angus-error">'+esc(step.error)+'</p>':"")+(Array.isArray(step.questions)&&step.questions.length?'<div class="angus-step-questions"><b>Précisions demandées</b><ul>'+step.questions.map(q=>'<li>'+esc(q)+'</li>').join("")+'</ul></div>':"")+'</div></details>';
+  return '<details class="angus-step-card" '+(index===0?'open':"")+'><summary><span class="angus-step-number">'+String(index+1).padStart(2,"0")+'</span><span class="angus-step-main"><b>'+esc(step.title||"Étape sans titre")+'</b><small>'+esc(label)+'</small>'+(hint?'<small class="angus-step-reason">'+esc(hint)+'</small>':"")+'</span><span class="angus-step-indicator '+stateClass+'"></span><span class="angus-step-chevron">⌄</span></summary><div class="angus-step-content"><p>'+esc(step.description||"Aucune description disponible.")+'</p>'+(Array.isArray(step.dependsOn)&&step.dependsOn.length?'<div class="angus-step-dependencies"><b>Dépendances</b><ul>'+step.dependsOn.map(id=>{const dependency=stepsById.get(id);return dependency?'<li>'+esc(dependency.title)+' — '+esc(statusLabels[dependency.status]||dependency.status||"État inconnu")+'</li>':"";}).join("")+'</ul></div>':"")+(step.result!==undefined?'<div class="angus-step-result"><b>Résultat</b>'+(final?.stepId===step.id?'<button class="small-button primary dossier-step-button" data-open-dossier="'+esc(projectId)+'">Lire le dossier</button>':renderResultDetails(step.result))+'</div>':"")+(step.error?'<p class="angus-error">'+esc(step.error)+'</p>':"")+(Array.isArray(step.questions)&&step.questions.length?'<div class="angus-step-questions"><b>Précisions demandées</b><ul>'+step.questions.map(q=>'<li>'+esc(q)+'</li>').join("")+'</ul></div>':"")+'</div></details>';
  }).join("");
  const events=[...(missionData.events||[]),...(missionData.stepEvents||[])].sort((a,b)=>new Date(b.created_at||b.createdAt||0)-new Date(a.created_at||a.createdAt||0));
  const eventHtml=events.map(item=>'<article class="angus-event"><span class="angus-event-dot"></span><div><small>'+esc(item.created_at||item.createdAt?new Date(item.created_at||item.createdAt).toLocaleString("fr-FR"):"Date non précisée")+'</small><b>'+esc(item.event_type||item.type||"Événement de mission")+'</b><p>'+esc([item.from_status&&("De : "+item.from_status),item.to_status&&("Vers : "+item.to_status),item.step_id&&("Étape : "+item.step_id),item.description].filter(Boolean).join(" · "))+'</p></div></article>').join("");
@@ -191,12 +231,13 @@ function renderAngusMissionPage(projectId){
  workspace.dataset.page="angus-mission";workspace.dataset.angusMissionProject=projectId;
  workspace.innerHTML=header("ESPACE DE MISSION","Suivi du projet","Les recherches et les avancées d’ANGUS, directement dans WHAT IF LAB.")+
  '<section class="angus-dashboard-hero"><div class="angus-dashboard-top"><span class="angus-kicker">MISSION DOCUMENTAIRE</span><span class="angus-status-pill '+(statusClass[status]||"pending")+'">'+esc(statusLabel)+'</span></div><h2>'+esc(mission.title||project.title)+'</h2><p class="angus-dashboard-subtitle">Mission liée à ton projet WHAT IF LAB</p><div class="angus-progress-block"><div class="angus-progress-label"><b>Progression</b><span>'+done+' / '+steps.length+' étape(s) terminée(s)</span></div><div class="angus-progress-track"><span style="width:'+progress+'%"></span></div></div><div class="angus-dashboard-meta"><span>'+steps.length+' étapes prévues</span><span>Mis à jour le '+esc(updated)+'</span></div></section>'+
+ (final?'<section class="dossier-ready"><div><h3>Résultat disponible</h3><p>Consulte le dossier produit par ANGUS, ses sources et son rapport de vérification.</p></div><button class="small-button primary" data-open-dossier="'+esc(projectId)+'">Lire le résultat</button></section>':"")+
  '<div class="angus-dashboard-actions"><button class="small-button primary" data-advance-angus="'+esc(projectId)+'" '+(action?"":"disabled")+'>'+esc(action?.label||"Aucune étape à reprendre")+'</button><button class="small-button" data-refresh-angus="'+esc(projectId)+'">↻ Actualiser le suivi</button><button class="small-button" data-page="projects">← Retour aux projets</button></div><p class="angus-execution-note">Actualiser consulte le suivi sans appel IA. Reprendre relance seulement le travail restant, sans recréer la mission. Les actions sensibles restent soumises à approbation.</p>'+(syncInfo?'<p class="angus-execution-note" role="status">'+esc(syncInfo)+'</p>':"")+
  (executionError?'<section class="angus-execution-alert" role="alert"><b>ANGUS n’a pas pu poursuivre la mission</b><p>'+esc(executionError)+'</p><small>Le message reste affiché ici. Après correction, utilise le bouton de reprise si ANGUS l’autorise.</small></section>':"")+
  (approvalInfo?'<section class="angus-execution-alert" role="status"><b>Approbation requise par ANGUS</b><p>Étape concernée : '+esc(approvalInfo.title)+' ('+esc(approvalInfo.stepId)+').</p><p>Motif : '+esc(approvalInfo.reason)+'</p><p>Permissions demandées : '+esc(approvalInfo.permissions.join(", ")||"non précisées")+'</p><small>Cette étape reste bloquée. Les permissions sensibles ne sont pas contournées.</small></section>':"")+
  '<section class="angus-objective-card"><span class="angus-kicker">OBJECTIF DE LA MISSION</span><p>'+esc(mission.objective||"Aucun objectif détaillé.")+'</p></section>'+
  '<section class="angus-plan-section"><div class="angus-section-heading"><div><span class="angus-kicker">FEUILLE DE ROUTE</span><h2>Plan de travail</h2></div><span class="angus-count-pill">'+steps.length+' étapes</span></div><p class="angus-section-hint">Ouvre une étape pour consulter son détail et ses éventuels résultats.</p>'+(stepHtml||'<div class="empty-state">ANGUS n’a pas encore détaillé les étapes de cette mission.</div>')+'</section>'+
- (mission.result!==undefined?'<section class="angus-plan-section"><div class="angus-section-heading"><h2>Résultat de la mission</h2></div><pre class="angus-global-result">'+esc(formatAngusValue(mission.result))+'</pre></section>':"")+
+ (mission.result!==undefined&&!final?'<section class="angus-plan-section"><div class="angus-section-heading"><h2>Résultat de la mission</h2></div>'+renderResultDetails(mission.result)+'</section>':"")+
  '<section class="angus-plan-section"><div class="angus-section-heading"><div><span class="angus-kicker">JOURNAL DE BORD</span><h2>Historique</h2></div><span class="angus-count-pill">'+events.length+' événements</span></div>'+(eventHtml?'<div class="angus-event-list">'+eventHtml+'</div>':'<div class="empty-state">Aucun événement enregistré pour le moment.</div>')+'</section>';
 }
 const angusRequestsInFlight=new Set();
@@ -363,6 +404,11 @@ document.addEventListener("click",event=>{
  if(target.dataset.universe){activeUniverse=target.dataset.universe;searchTerm="";workspace.dataset.page="explore";openWorkspace("explore");return;}
  if(target.dataset.filter!==undefined){activeUniverse=target.dataset.filter;workspace.dataset.page="explore";renderExplore();return;}
  if(target.dataset.prepareAngus){prepareProjectWithAngus(target.dataset.prepareAngus);return;}
+ if(target.dataset.openDossier){renderAngusDossierPage(target.dataset.openDossier);return;}
+ if(target.dataset.backMission){renderAngusMissionPage(target.dataset.backMission);window.scrollTo({top:0,behavior:"smooth"});return;}
+ if(target.dataset.copyDossier){copyAngusDossier(target.dataset.copyDossier);return;}
+ if(target.dataset.downloadDossier){downloadAngusDossier(target.dataset.downloadDossier);return;}
+ if(target.dataset.exportDossierJson){downloadAngusDossier(target.dataset.exportDossierJson,true);return;}
  if(target.dataset.viewAngus){loadAngusMission(target.dataset.viewAngus);return;}
  if(target.dataset.refreshAngus){loadAngusMission(target.dataset.refreshAngus,target);return;}
  if(target.dataset.advanceAngus){advanceProjectWithAngus(target.dataset.advanceAngus,target);return;}

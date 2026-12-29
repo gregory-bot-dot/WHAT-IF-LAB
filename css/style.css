@@ -312,3 +312,43 @@ h1 span{color:var(--cyan)}
 .angus-execution-alert small{display:block;color:var(--muted);line-height:1.5}
 
 .project-card .card-actions .angus-execution-alert{flex:1 0 100%;margin:4px 0 10px}
+
+/* Completed mission document: comfortable reading on narrow screens. */
+.dossier-ready{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;padding:18px;margin:16px 0;border:1px solid rgba(131,229,232,.4);border-radius:16px;background:var(--panel)}
+.dossier-ready h3{margin:0 0 5px;font:600 19px 'Space Grotesk',sans-serif}
+.dossier-ready p{margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+.dossier-ready .small-button,.dossier-actions .small-button{min-height:46px;white-space:normal}
+.dossier-page{max-width:900px;margin:0 auto}
+.dossier-heading{padding:21px;border-radius:16px;background:var(--panel);border:1px solid var(--line);margin-bottom:12px}
+.dossier-heading h2{margin:13px 0 6px;font:600 clamp(23px,5vw,36px)/1.2 'Space Grotesk',sans-serif;overflow-wrap:anywhere;letter-spacing:-.4px}
+.dossier-heading p{margin:0;color:var(--muted);font-size:14px}
+.dossier-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.dossier-action-status{margin:4px 0 12px;color:var(--cyan);font-size:13px;line-height:1.5}
+.dossier-action-status:empty{display:none}
+.dossier-readable{min-width:0;color:var(--text);font-size:15px;line-height:1.65;overflow-wrap:anywhere}
+.dossier-readable h3{color:var(--cyan);font:600 clamp(18px,4.5vw,22px)/1.35 'Space Grotesk',sans-serif;margin:26px 0 12px}
+.dossier-readable h3:first-child{margin-top:8px}
+.dossier-readable p{margin:0 0 12px}
+.dossier-readable a{color:var(--cyan);text-decoration:underline;text-underline-offset:2px;word-break:break-word}
+.dossier-readable hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+.dossier-readable ul{padding-left:22px}
+.dossier-readable li{margin:6px 0}
+.dossier-meta{margin:0 0 18px;display:grid;gap:10px;padding:15px;border:1px solid var(--line);border-radius:13px;background:var(--panel)}
+.dossier-meta>div{min-width:0}.dossier-meta dt,.dossier-row dt,.dossier-row h4 small{color:var(--muted);font-size:11px;font-weight:600;line-height:1.35}
+.dossier-meta dd{margin:2px 0 0;font-size:13px;color:var(--text)}
+.dossier-table-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px;margin:12px 0 22px;min-width:0}
+.dossier-row{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px;min-width:0}
+.dossier-row h4{margin:0 0 13px;color:var(--cyan);font:600 16px/1.35 'Space Grotesk',sans-serif}
+.dossier-row h4 small{display:block;color:var(--muted);margin:0 0 4px;font-family:'DM Sans',sans-serif}
+.dossier-row dl{margin:0}.dossier-row dd{margin:3px 0 12px;font-size:15px;line-height:1.55}.dossier-row dd:last-child{margin-bottom:0}
+.dossier-verdict{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px;margin:18px 0}.dossier-verdict strong{color:var(--cyan)}.dossier-verdict p{margin:8px 0 0}
+.dossier-technical{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:13px;margin:24px 0}.dossier-technical summary{color:var(--muted);font-size:13px;cursor:pointer}.dossier-technical[open] summary{margin-bottom:12px}
+.dossier-technical pre,.dossier-original{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:12px;font:12px/1.6 ui-monospace,monospace;color:var(--text)}
+.dossier-step-button{display:block;margin-top:12px;min-height:44px}
+.angus-step-result .dossier-readable{font-size:14px;margin-top:12px}.angus-step-result .dossier-table-cards{grid-template-columns:1fr}
+@media(max-width:600px){
+ .dossier-ready{grid-template-columns:1fr}.dossier-ready button{width:100%}
+ .dossier-actions{display:grid;grid-template-columns:1fr 1fr}.dossier-actions button:last-child{grid-column:1/-1}
+ .dossier-table-cards{grid-template-columns:1fr}.dossier-heading{padding:16px}
+ .angus-step-content{padding:0 12px 15px}
+}
