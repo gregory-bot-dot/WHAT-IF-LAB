@@ -2,7 +2,7 @@ import {renderScenario,generateScenario} from "./scenario.js?v=7";
 import {renderProduction,buildProductionPackage} from "./production.js?v=1";
 import {universes,ideas} from "./data.js";
 import {searchResearch} from "./research.js";
-import {prepareAngusMission,fetchAngusMission,advanceAngusMission} from "./angus-missions.js?v=3";
+import {prepareAngusMission,fetchAngusMission,advanceAngusMission} from "./angus-missions.js?v=4";
 
 const universeGrid=document.querySelector("#universe-grid");
 const toast=document.querySelector("#toast");
