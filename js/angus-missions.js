@@ -98,3 +98,19 @@ export async function advanceAngusMission(missionId) {
   }
   return data;
 }
+
+/** Le serveur ANGUS reste seul décideur de la reprise et des permissions. */
+export function getMissionAdvanceAction(mission) {
+  const steps = Array.isArray(mission?.steps) ? mission.steps : [];
+  const safe = step => Array.isArray(step.requiredPermissions) && !step.requiredPermissions.some(p => ["modify","sensitive"].includes(p));
+  const dependenciesDone = step => Array.isArray(step.dependsOn) && step.dependsOn.every(id => steps.some(s => s.id === id && s.status === "completed"));
+  if (steps.some(s => s.status === "running" || s.status === "needs_input" || s.status === "awaiting_approval")) return null;
+  if (mission?.status === "failed") {
+    const failed = steps.find(s => s.status === "failed");
+    if (failed && safe(failed) && dependenciesDone(failed) && /(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504))/i.test(failed.error || "")) return {kind:"retry",label:"↻ Reprendre l’étape en échec"};
+    return null;
+  }
+  if (!["planned","running"].includes(mission?.status) || steps.some(s => s.status === "failed")) return null;
+  const ready = steps.filter(s => s.status === "ready" && safe(s) && dependenciesDone(s));
+  return ready.length ? {kind:"advance",label:"▶ Démarrer les étapes prêtes ("+ready.length+")"} : null;
+}

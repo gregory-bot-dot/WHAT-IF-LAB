@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {prepareAngusMission,fetchAngusMission,advanceAngusMission} from "../js/angus-missions.js";
+import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction} from "../js/angus-missions.js";
 const base="https://ai-hub-proxy.pasquet-gregory.workers.dev/api/v1/apps/what-if-lab/missions";
 test("la préparation, l'historique et l'avancement transitent par AI HUB",async t=>{
   globalThis.window={ANGUS_AUTH:{getIdToken:async()=>"firebase-token"}};
@@ -37,4 +37,26 @@ test("une erreur de la passerelle n'entraîne pas une seconde création directe"
   t.mock.method(globalThis,"fetch",async()=>{count++;return Response.json({status:"error",message:"ANGUS inaccessible"},{status:502});});
   await assert.rejects(prepareAngusMission({title:"Test"}),/ANGUS inaccessible/);
   assert.equal(count,1);
+});
+
+test("reprise temporaire : réutilise la mission existante sans refaire la recherche",async t=>{
+  const mission={id:"m-1",status:"failed",steps:[
+    {id:"research",status:"completed",requiredPermissions:["prepare"],dependsOn:[]},
+    {id:"script",status:"failed",requiredPermissions:["prepare"],dependsOn:["research"],error:"Fournisseur IA: provider temporarily unavailable (HTTP 502)."}
+  ]};
+  assert.equal(getMissionAdvanceAction(mission).kind,"retry");
+  globalThis.window={ANGUS_AUTH:{getIdToken:async()=>"firebase-token"}};
+  const calls=[];
+  t.mock.method(globalThis,"fetch",async(url,opts)=>{calls.push([url,opts.method]);return Response.json({status:"success"});});
+  await advanceAngusMission(mission.id);
+  assert.deepEqual(calls,[[base+"/m-1/advance","POST"]]);
+  mission.steps[1].requiredPermissions=["modify"];
+  assert.equal(getMissionAdvanceAction(mission),null);
+  mission.steps[1].requiredPermissions=["prepare"];
+  mission.steps[1].error="Vérification refusée";
+  assert.equal(getMissionAdvanceAction(mission),null);
+});
+test("une mission déjà terminée ou en cours ne propose pas de reprise",()=>{
+  assert.equal(getMissionAdvanceAction({status:"completed",steps:[]}),null);
+  assert.equal(getMissionAdvanceAction({status:"running",steps:[{status:"running"}]}),null);
 });
