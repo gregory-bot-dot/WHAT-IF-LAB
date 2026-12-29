@@ -1,4 +1,4 @@
-const API_URL = "https://angus-api.pasquet-gregory.workers.dev/api/v1/missions/plan";
+const API_URL = "https://ai-hub-proxy.pasquet-gregory.workers.dev/api/v1/apps/what-if-lab/missions/plan";
 
 function clean(value, max = 1800) {
   return String(value ?? "").trim().slice(0, max);
