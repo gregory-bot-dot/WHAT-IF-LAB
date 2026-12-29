@@ -17,3 +17,4 @@ jobs:
           node-version: "22"
       - run: node --test tests/*.test.mjs
       - run: node --check js/app.js
+      - run: node tests/ui-result-browser.mjs
