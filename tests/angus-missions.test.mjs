@@ -60,3 +60,16 @@ test("une mission déjà terminée ou en cours ne propose pas de reprise",()=>{
   assert.equal(getMissionAdvanceAction({status:"completed",steps:[]}),null);
   assert.equal(getMissionAdvanceAction({status:"running",steps:[{status:"running"}]}),null);
 });
+
+test("le refus documentaire final propose la correction sans contourner les permissions",()=>{
+  const mission={id:"m-1",status:"failed",steps:[
+    {id:"research",status:"completed",requiredPermissions:["prepare"],dependsOn:[]},
+    {id:"final",title:"Vérification finale et livraison",status:"failed",requiredPermissions:["prepare"],toolIds:["web.search"],dependsOn:["research"],error:"Vérification refusée : Sources non officielles"}
+  ]};
+  assert.equal(getMissionAdvanceAction(mission).kind,"revision");
+  mission.steps[1].requiredPermissions=["modify"];
+  assert.equal(getMissionAdvanceAction(mission),null);
+  mission.steps[1].requiredPermissions=["prepare"];
+  mission.steps[1].title="Autre étape";
+  assert.equal(getMissionAdvanceAction(mission),null);
+});
