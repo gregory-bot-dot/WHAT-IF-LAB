@@ -107,6 +107,7 @@ export function getMissionAdvanceAction(mission) {
   if (steps.some(s => s.status === "running" || s.status === "needs_input" || s.status === "awaiting_approval")) return null;
   if (mission?.status === "failed") {
     const failed = steps.find(s => s.status === "failed");
+    if (failed && safe(failed) && dependenciesDone(failed) && steps.filter(safe).at(-1)?.id===failed.id && /vérification finale|livraison|dossier final/i.test(failed.title||"") && /^Vérification refusée\s*:/i.test(failed.error||"") && Array.isArray(failed.toolIds) && failed.toolIds.every(tool=>tool==="web.search")) return {kind:"revision",label:"↻ Corriger et revérifier le dossier"};
     if (failed && safe(failed) && dependenciesDone(failed) && /(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504))/i.test(failed.error || "")) return {kind:"retry",label:"↻ Reprendre l’étape en échec"};
     return null;
   }

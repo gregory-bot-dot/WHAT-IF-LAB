@@ -2,7 +2,7 @@ import {renderScenario,generateScenario} from "./scenario.js?v=7";
 import {renderProduction,buildProductionPackage} from "./production.js?v=1";
 import {universes,ideas} from "./data.js";
 import {searchResearch} from "./research.js";
-import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction} from "./angus-missions.js?v=5";
+import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction} from "./angus-missions.js?v=6";
 
 const universeGrid=document.querySelector("#universe-grid");
 const toast=document.querySelector("#toast");
@@ -234,9 +234,27 @@ async function advanceProjectWithAngus(projectId,button=null){
   else notify("ANGUS a vérifié la mission : "+(result.outcome||"aucune étape prête")+".");
  }catch(error){
   const store=normalizeProjects(readStore()),saved=store.projects.find(item=>item.id===projectId);
-  if(saved){saved.angusExecutionError=error.message||"Erreur inconnue lors de l’avancement.";saveStore(store);}
-  renderAngusMissionPage(projectId);
-  notify("ANGUS n’a pas pu avancer. Le détail est conservé dans la fiche de mission.");
+  // Une coupure du navigateur ne prouve pas l'échec côté ANGUS. Lire sans relancer.
+  if(saved){
+   saved.angusExecutionError="La connexion a été interrompue. Le travail peut avoir continué côté ANGUS. Actualise le suivi sans recréer la mission.";
+   saveStore(store);
+  }
+  try{
+   const data=await fetchAngusMission(missionId);
+   const latest=normalizeProjects(readStore()),current=latest.projects.find(item=>item.id===projectId);
+   if(current){
+    current.angusMissionDetails=data;
+    current.angusLastSync=new Date().toISOString();
+    current.angusApprovalRequired=getAngusApprovalInfo(data);
+    delete current.angusExecutionError;
+    saveStore(latest);
+   }
+   renderAngusMissionPage(projectId);
+   notify("Connexion interrompue, mais le dernier état ANGUS a été récupéré.");
+  }catch{
+   renderAngusMissionPage(projectId);
+   notify("Connexion interrompue. Actualise le suivi avant de relancer.");
+  }
  }finally{angusRequestsInFlight.delete(projectId);}
 }
 async function loadAngusMission(projectId,button=null){
@@ -254,6 +272,7 @@ async function loadAngusMission(projectId,button=null){
   saved.angusLastSync=new Date().toISOString();
   saved.angusMissionId=missionId;
   saved.angusApprovalRequired=getAngusApprovalInfo(data);
+  delete saved.angusExecutionError;
   addHistory(saved,"angus_mission_synced","Mission ANGUS actualisée dans WHAT IF LAB · "+missionId);
   saveStore(store);renderAngusMissionPage(projectId);
   notify("Mission, étapes et historique actualisés.");
