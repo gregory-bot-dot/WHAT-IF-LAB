@@ -4,7 +4,7 @@ import {renderProduction,buildProductionPackage} from "./production.js?v=1";
 import {universes,ideas as legacyIdeas} from "./data.js";
 import {generateIdeas,titleKey} from "./idea-generator.js?v=1";
 import {searchResearch} from "./research.js";
-import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction,isAngusJobActive} from "./angus-missions.js?v=8";
+import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction,isAngusJobActive} from "./angus-missions.js?v=9";
 
 const toast=document.querySelector("#toast");
 const homeContent=document.querySelector("#home-content");

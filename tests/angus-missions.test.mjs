@@ -112,3 +112,24 @@ test("si le suivi de file est indisponible, les résultats et l'historique reste
   assert.equal(result.jobError,"File indisponible");assert.equal(result.mission.status,"completed");
   assert.deepEqual(result.events,[{id:"event"}]);
 });
+
+test("la recherche documentaire en échec de citation peut être reprise seule",async t=>{
+  const mission={id:"mission-volcans",status:"failed",steps:[
+    {id:"cadrage",status:"completed",requiredPermissions:["prepare"],dependsOn:[]},
+    {id:"recherche",title:"Recherche documentaire",status:"failed",requiredPermissions:["prepare"],toolIds:["web.search"],dependsOn:["cadrage"],error:"Vérification refusée : Le résultat ne cite aucune source avec une référence [Source N]."},
+    {id:"script",status:"pending",requiredPermissions:["prepare"],dependsOn:["recherche"]}
+  ]};
+  const action=getMissionAdvanceAction(mission);
+  assert.equal(action.kind,"revision");assert.equal(action.retryStepId,"recherche");
+  globalThis.window={ANGUS_AUTH:{getIdToken:async()=>"firebase-token"}};
+  t.mock.method(globalThis,"fetch",async(url,opts)=>{
+    assert.equal(url,base+"/mission-volcans/job");assert.deepEqual(JSON.parse(opts.body),{retryStepId:"recherche"});
+    return Response.json({status:"success",job:{status:"queued"}},{status:202});
+  });
+  await advanceAngusMission(mission.id,action);
+  mission.steps[1].requiredPermissions=["modify"];
+  assert.equal(getMissionAdvanceAction(mission),null);
+  mission.steps[1].requiredPermissions=["prepare"];
+  mission.steps[0].status="failed";
+  assert.equal(getMissionAdvanceAction(mission),null);
+});
