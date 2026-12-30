@@ -62,6 +62,16 @@ export async function fetchAngusMission(missionId) {
   if (!missionId || String(missionId).length > 128) throw new Error("Identifiant de mission invalide.");
   const base = API_URL.slice(0, API_URL.lastIndexOf("/"));
   const headers = { "Authorization": "Bearer " + token };
+  // A failure of the job endpoint must not hide existing mission results.
+  let jobDetails;
+  try {
+    const jobResponse = await fetch(base + "/" + encodeURIComponent(missionId) + "/job", { method: "GET", headers });
+    const jobData = await jobResponse.json();
+    if (!jobResponse.ok || jobData.status !== "success") throw new Error(jobData.message || "Suivi en arrière-plan indisponible.");
+    jobDetails = { job: jobData.job ?? null, canRecover: jobData.canRecover === true };
+  } catch (error) {
+    jobDetails = { jobError: error.message || "Suivi en arrière-plan indisponible." };
+  }
   const missionResponse = await fetch(base + "/" + encodeURIComponent(missionId), { method: "GET", headers });
   const missionData = await missionResponse.json().catch(() => ({}));
   if (!missionResponse.ok || missionData.status === "error") {
@@ -77,20 +87,21 @@ export async function fetchAngusMission(missionId) {
     Array.isArray(eventsData) ? eventsData : [];
   const stepEvents = Array.isArray(eventsData.stepEvents) ? eventsData.stepEvents :
     Array.isArray(missionData.stepEvents) ? missionData.stepEvents : [];
-  return { ...missionData, events, stepEvents };
+  return { ...missionData, events, stepEvents, ...jobDetails };
 }
 
 
-export async function advanceAngusMission(missionId) {
+export async function advanceAngusMission(missionId, action = {}) {
   const auth = window.ANGUS_AUTH;
   if (!auth) throw new Error("Le module de connexion ANGUS n’est pas prêt. Recharge la page.");
   const token = await auth.getIdToken();
   if (!token) throw new Error("ANGUS n’est pas connecté. Connecte-toi puis réessaie.");
   if (!missionId || String(missionId).length > 128) throw new Error("Identifiant de mission invalide.");
   const base = API_URL.slice(0, API_URL.lastIndexOf("/"));
-  const response = await fetch(base + "/" + encodeURIComponent(missionId) + "/advance", {
+  const response = await fetch(base + "/" + encodeURIComponent(missionId) + "/job", {
     method: "POST",
-    headers: { "Authorization": "Bearer " + token }
+    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify(action.kind === "recover" ? { recover: true } : action.retryStepId ? { retryStepId: action.retryStepId } : {})
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.status === "error") {
@@ -99,16 +110,22 @@ export async function advanceAngusMission(missionId) {
   return data;
 }
 
+export function isAngusJobActive(job) {
+  return ["queued", "running"].includes(job?.status);
+}
+
 /** Le serveur ANGUS reste seul décideur de la reprise et des permissions. */
-export function getMissionAdvanceAction(mission) {
+export function getMissionAdvanceAction(mission, details = {}) {
+  if (details.jobError || isAngusJobActive(details.job)) return null;
+  if (details.canRecover === true) return {kind:"recover",label:"↻ Récupérer le traitement interrompu"};
   const steps = Array.isArray(mission?.steps) ? mission.steps : [];
   const safe = step => Array.isArray(step.requiredPermissions) && !step.requiredPermissions.some(p => ["modify","sensitive"].includes(p));
   const dependenciesDone = step => Array.isArray(step.dependsOn) && step.dependsOn.every(id => steps.some(s => s.id === id && s.status === "completed"));
   if (steps.some(s => s.status === "running" || s.status === "needs_input" || s.status === "awaiting_approval")) return null;
   if (mission?.status === "failed") {
     const failed = steps.find(s => s.status === "failed");
-    if (failed && safe(failed) && dependenciesDone(failed) && steps.filter(safe).at(-1)?.id===failed.id && /vérification finale|livraison|dossier final/i.test(failed.title||"") && /^Vérification refusée\s*:/i.test(failed.error||"") && Array.isArray(failed.toolIds) && failed.toolIds.every(tool=>tool==="web.search")) return {kind:"revision",label:"↻ Corriger et revérifier le dossier"};
-    if (failed && safe(failed) && dependenciesDone(failed) && /(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504))/i.test(failed.error || "")) return {kind:"retry",label:"↻ Reprendre l’étape en échec"};
+    if (failed && safe(failed) && dependenciesDone(failed) && steps.filter(safe).at(-1)?.id===failed.id && /vérification finale|livraison|dossier final/i.test(failed.title||"") && /^Vérification refusée\s*:/i.test(failed.error||"") && Array.isArray(failed.toolIds) && failed.toolIds.every(tool=>tool==="web.search")) return {kind:"revision",retryStepId:failed.id,label:"↻ Corriger et revérifier le dossier"};
+    if (failed && safe(failed) && dependenciesDone(failed) && /(?:provider temporarily unavailable|HTTP\s*(?:429|502|503|504)|Traitement précédent interrompu)/i.test(failed.error || "")) return {kind:"retry",retryStepId:failed.id,label:"↻ Reprendre l’étape en échec"};
     return null;
   }
   if (!["planned","running"].includes(mission?.status) || steps.some(s => s.status === "failed")) return null;

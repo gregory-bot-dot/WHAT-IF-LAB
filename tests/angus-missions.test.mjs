@@ -1,12 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction} from "../js/angus-missions.js";
+import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction,isAngusJobActive} from "../js/angus-missions.js";
 const base="https://ai-hub-proxy.pasquet-gregory.workers.dev/api/v1/apps/what-if-lab/missions";
 test("la préparation, l'historique et l'avancement transitent par AI HUB",async t=>{
   globalThis.window={ANGUS_AUTH:{getIdToken:async()=>"firebase-token"}};
   const calls=[];
   t.mock.method(globalThis,"fetch",async(url,opts)=>{
     calls.push([url,opts.method,opts.headers.Authorization]);
+    if(url.endsWith("/job")){
+      if(opts.method==="POST"){assert.deepEqual(JSON.parse(opts.body),{});return Response.json({status:"success",job:{status:"queued"}},{status:202});}
+      return Response.json({status:"success",job:{status:"running"},canRecover:false});
+    }
     if(url.endsWith("/events"))return Response.json({events:[{id:"event"}],stepEvents:[{id:"step"}]});
     if(url.endsWith("/plan")){
       assert.match(JSON.parse(opts.body).message,/Lune/);
@@ -18,12 +22,14 @@ test("la préparation, l'historique et l'avancement transitent par AI HUB",async
   const history=await fetchAngusMission("m-1");
   assert.deepEqual(history.events,[{id:"event"}]);
   assert.deepEqual(history.stepEvents,[{id:"step"}]);
-  await advanceAngusMission("m-1");
+  assert.equal(history.job.status,"running");
+  assert.equal((await advanceAngusMission("m-1")).job.status,"queued");
   assert.deepEqual(calls, [
     [base+"/plan","POST","Bearer firebase-token"],
+    [base+"/m-1/job","GET","Bearer firebase-token"],
     [base+"/m-1","GET","Bearer firebase-token"],
     [base+"/m-1/events","GET","Bearer firebase-token"],
-    [base+"/m-1/advance","POST","Bearer firebase-token"],
+    [base+"/m-1/job","POST","Bearer firebase-token"],
   ]);
 });
 test("aucune requête sans session ANGUS",async t=>{
@@ -47,9 +53,9 @@ test("reprise temporaire : réutilise la mission existante sans refaire la reche
   assert.equal(getMissionAdvanceAction(mission).kind,"retry");
   globalThis.window={ANGUS_AUTH:{getIdToken:async()=>"firebase-token"}};
   const calls=[];
-  t.mock.method(globalThis,"fetch",async(url,opts)=>{calls.push([url,opts.method]);return Response.json({status:"success"});});
-  await advanceAngusMission(mission.id);
-  assert.deepEqual(calls,[[base+"/m-1/advance","POST"]]);
+  t.mock.method(globalThis,"fetch",async(url,opts)=>{calls.push([url,opts.method,JSON.parse(opts.body)]);return Response.json({status:"success",job:{status:"queued"}},{status:202});});
+  await advanceAngusMission(mission.id,getMissionAdvanceAction(mission));
+  assert.deepEqual(calls,[[base+"/m-1/job","POST",{retryStepId:"script"}]]);
   mission.steps[1].requiredPermissions=["modify"];
   assert.equal(getMissionAdvanceAction(mission),null);
   mission.steps[1].requiredPermissions=["prepare"];
@@ -72,4 +78,37 @@ test("le refus documentaire final propose la correction sans contourner les perm
   mission.steps[1].requiredPermissions=["prepare"];
   mission.steps[1].title="Autre étape";
   assert.equal(getMissionAdvanceAction(mission),null);
+});
+
+test("une mission en file ou en cours ne peut pas être relancée",()=>{
+  const mission={status:"planned",steps:[{id:"one",status:"ready",requiredPermissions:["prepare"],dependsOn:[]}]};
+  for(const status of ["queued","running"]){
+    assert.ok(isAngusJobActive({status}));
+    assert.equal(getMissionAdvanceAction(mission,{job:{status}}),null);
+  }
+  assert.equal(getMissionAdvanceAction(mission,{jobError:"indisponible"}),null);
+  assert.equal(getMissionAdvanceAction(mission,{job:{status:"completed"}}).kind,"advance");
+});
+test("la reprise d'un traitement interrompu est explicite et ne duplique pas le POST",async t=>{
+  globalThis.window={ANGUS_AUTH:{getIdToken:async()=>"firebase-token"}};
+  const action=getMissionAdvanceAction({status:"running",steps:[{status:"running"}]},{canRecover:true});
+  assert.equal(action.kind,"recover");
+  let count=0;
+  t.mock.method(globalThis,"fetch",async(url,opts)=>{
+    count++;assert.equal(url,base+"/m-1/job");assert.deepEqual(JSON.parse(opts.body),{recover:true});
+    throw Error("connexion interrompue");
+  });
+  await assert.rejects(advanceAngusMission("m-1",action),/connexion interrompue/);
+  assert.equal(count,1);
+});
+test("si le suivi de file est indisponible, les résultats et l'historique restent lisibles",async t=>{
+  globalThis.window={ANGUS_AUTH:{getIdToken:async()=>"firebase-token"}};
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    if(url.endsWith("/job"))return Response.json({status:"error",message:"File indisponible"},{status:503});
+    if(url.endsWith("/events"))return Response.json({events:[{id:"event"}]});
+    return Response.json({mission:{id:"m-1",status:"completed"}});
+  });
+  const result=await fetchAngusMission("m-1");
+  assert.equal(result.jobError,"File indisponible");assert.equal(result.mission.status,"completed");
+  assert.deepEqual(result.events,[{id:"event"}]);
 });

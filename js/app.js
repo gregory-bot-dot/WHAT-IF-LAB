@@ -3,7 +3,7 @@ import {getFinalAngusResult,renderResultDetails,buildResultHtml,formatRawResult,
 import {renderProduction,buildProductionPackage} from "./production.js?v=1";
 import {universes,ideas} from "./data.js";
 import {searchResearch} from "./research.js";
-import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction} from "./angus-missions.js?v=6";
+import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction,isAngusJobActive} from "./angus-missions.js?v=7";
 
 const universeGrid=document.querySelector("#universe-grid");
 const toast=document.querySelector("#toast");
@@ -52,6 +52,7 @@ function openWorkspace(page){
  window.scrollTo({top:0,behavior:"smooth"});
 }
 function showHome(){
+ workspace.dataset.page="home";
  workspace.hidden=true;homeContent.hidden=false;
  document.querySelectorAll(".nav-item").forEach(button=>button.classList.toggle("active",button.dataset.page==="home"));
  window.scrollTo({top:0,behavior:"smooth"});
@@ -83,6 +84,7 @@ function renderDetail(id){
  workspace.innerHTML=header("FICHE IDÉE","Une piste à creuser","Prends le temps d'explorer le sujet avant de lancer la production.")+`<article class="detail-panel"><span class="detail-label">${esc(tags)} · ${esc(idea.format)}</span><h2>${esc(idea.title)}</h2><p>${esc(idea.hook)}</p><p>${esc(idea.summary)}</p><div class="detail-facts"><div class="detail-fact"><b>${idea.duration} min</b><small>Durée visée</small></div><div class="detail-fact"><b>${esc(idea.visual)}</b><small>Potentiel visuel</small></div><div class="detail-fact"><b>${esc(idea.difficulty)}</b><small>Recherche</small></div></div><div class="card-actions"><button class="small-button primary" data-create-project="${idea.id}">＋ Créer un projet</button><button class="small-button" data-favorite="${idea.id}">${readStore().favorites.includes(id)?"★ Enregistrée":"☆ Garder dans mes idées"}</button><button class="small-button" data-page="explore">← Retour aux idées</button></div></article>`;
 }
 function renderProjects(){
+ workspace.dataset.page="projects";
  const projects=normalizeProjects(readStore()).projects.filter(project=>!project.archived);
  workspace.innerHTML=header("ESPACE DE PRODUCTION","Mes projets",projects.length+" projet(s) sauvegardé(s) sur cet appareil.")+`<div class="card-actions"><button class="small-button primary" data-import-project="true">Importer un projet JSON</button><input id="project-import-file" type="file" accept=".json,application/json" hidden></div><div class="library-grid">${projects.length?projects.map(project=>{const idea=getIdea(project.ideaId);return `<article class="project-card"><span class="project-status">${esc(project.status)}</span><h3>${esc(project.title)}</h3><p>${esc(idea?.hook||"Projet personnel")}</p><label class="detail-label" for="status-${esc(project.id)}">AVANCEMENT</label><select id="status-${esc(project.id)}" data-status="${esc(project.id)}"><option ${project.status==="À explorer"?"selected":""}>À explorer</option><option ${project.status==="Recherche"?"selected":""}>Recherche</option><option ${project.status==="Scénario"?"selected":""}>Scénario</option><option ${project.status==="Storyboard"?"selected":""}>Storyboard</option><option ${project.status==="Prêt à produire"?"selected":""}>Prêt à produire</option></select>${renderAngusMission(project)}<div class="card-actions">${(project.angusMissionId||project.angusMission?.mission?.id||project.angusMissionDetails?.mission?.id)?"":`<button class="small-button primary" data-prepare-angus="${esc(project.id)}">Préparer avec ANGUS</button>`}${project.angusPreparationError?'<section class="angus-execution-alert" role="alert"><b>ANGUS n’a pas pu préparer la mission</b><p>'+esc(project.angusPreparationError)+'</p><small>Le problème reste affiché ici. Tu peux réessayer après correction.</small></section>':""}<button class="small-button" data-research-project="${esc(project.id)}">Recherche documentaire</button><button class="small-button" data-scenario-project="${esc(project.id)}">Scénario vidéo</button><button class="small-button" data-project-history="${esc(project.id)}">Historique</button><button class="small-button" data-save-version="${esc(project.id)}">Créer version</button><button class="small-button" data-show-versions="${esc(project.id)}">Versions (${(project.versions||[]).length})</button><button class="small-button" data-export-project="${esc(project.id)}">Exporter</button><button class="small-button" data-archive-project="${esc(project.id)}">Archiver</button><button class="small-button" data-detail="${esc(project.ideaId)}">Voir l'idée</button><button class="small-button" data-delete-project="${esc(project.id)}">Supprimer</button></div></article>`;}).join(""):`<div class="empty-state">Aucun projet pour le moment.<br>Ouvre une fiche idée et choisis « Créer un projet ».</div>`}</div>`;
 }
@@ -193,7 +195,12 @@ function getAngusApprovalInfo(missionData,nextAction=null){
 }
 function renderAngusMissionPage(projectId){
  const project=getProject(projectId),missionData=project?.angusMissionDetails;
- if(!project||!missionData?.mission){renderProjects();return;}
+ if(!project){renderProjects();return;}
+ if(!missionData?.mission){
+  workspace.dataset.page="angus-mission";workspace.dataset.angusMissionProject=projectId;
+  workspace.innerHTML=header("ESPACE DE MISSION","Suivi du projet",esc(project.title))+
+   '<p class="angus-execution-note" role="status">'+esc(project.angusExecutionError||"Chargement du suivi ANGUS…")+'</p><div class="angus-dashboard-actions"><button class="small-button" data-refresh-angus="'+esc(projectId)+'">↻ Actualiser le suivi</button><button class="small-button" data-page="projects">← Retour aux projets</button></div>';return;
+ }
  const mission=missionData.mission,steps=Array.isArray(mission.steps)?mission.steps:[];
  const final=getFinalAngusResult(mission);
  const statusLabels={draft:"Brouillon",planned:"Planifiée",awaiting_approval:"En attente d’approbation",awaiting_input:"En attente de réponse",running:"En cours",paused:"En pause",completed:"Terminée",failed:"Échec",cancelled:"Annulée",pending:"En attente",ready:"Prête",needs_input:"Réponse nécessaire",skipped:"Ignorée"};
@@ -222,8 +229,11 @@ function renderAngusMissionPage(projectId){
  }).join("");
  const events=[...(missionData.events||[]),...(missionData.stepEvents||[])].sort((a,b)=>new Date(b.created_at||b.createdAt||0)-new Date(a.created_at||a.createdAt||0));
  const eventHtml=events.map(item=>'<article class="angus-event"><span class="angus-event-dot"></span><div><small>'+esc(item.created_at||item.createdAt?new Date(item.created_at||item.createdAt).toLocaleString("fr-FR"):"Date non précisée")+'</small><b>'+esc(item.event_type||item.type||"Événement de mission")+'</b><p>'+esc([item.from_status&&("De : "+item.from_status),item.to_status&&("Vers : "+item.to_status),item.step_id&&("Étape : "+item.step_id),item.description].filter(Boolean).join(" · "))+'</p></div></article>').join("");
- const executionError=project.angusExecutionError||"";
- const action=getMissionAdvanceAction(mission);
+ const job=missionData.job,jobActive=isAngusJobActive(job);
+ const executionError=project.angusExecutionError||missionData.jobError||(job?.status==="failed"?job.error:"")||"";
+ const action=project.angusExecutionError?null:getMissionAdvanceAction(mission,missionData);
+ const jobNote=job?.status==="queued"?(job.outcome==="retry_scheduled"?"En attente de la prochaine reprise automatique.":"Mission placée dans la file d’attente."):job?.status==="running"?"ANGUS travaille en arrière-plan.":job?.status==="interrupted"?"Traitement interrompu. Actualise le suivi avant de reprendre.":"";
+
  const syncInfo=project.angusLastSync? "Dernière actualisation : "+new Date(project.angusLastSync).toLocaleString("fr-FR"):"";
  const approvalInfo=project.angusApprovalRequired||getAngusApprovalInfo(missionData);
  const status=mission.status||"unknown",statusLabel=statusLabels[status]||status;
@@ -232,7 +242,7 @@ function renderAngusMissionPage(projectId){
  workspace.innerHTML=header("ESPACE DE MISSION","Suivi du projet","Les recherches et les avancées d’ANGUS, directement dans WHAT IF LAB.")+
  '<section class="angus-dashboard-hero"><div class="angus-dashboard-top"><span class="angus-kicker">MISSION DOCUMENTAIRE</span><span class="angus-status-pill '+(statusClass[status]||"pending")+'">'+esc(statusLabel)+'</span></div><h2>'+esc(mission.title||project.title)+'</h2><p class="angus-dashboard-subtitle">Mission liée à ton projet WHAT IF LAB</p><div class="angus-progress-block"><div class="angus-progress-label"><b>Progression</b><span>'+done+' / '+steps.length+' étape(s) terminée(s)</span></div><div class="angus-progress-track"><span style="width:'+progress+'%"></span></div></div><div class="angus-dashboard-meta"><span>'+steps.length+' étapes prévues</span><span>Mis à jour le '+esc(updated)+'</span></div></section>'+
  (final?'<section class="dossier-ready"><div><h3>Résultat disponible</h3><p>Consulte le dossier produit par ANGUS, ses sources et son rapport de vérification.</p></div><button class="small-button primary" data-open-dossier="'+esc(projectId)+'">Lire le résultat</button></section>':"")+
- '<div class="angus-dashboard-actions"><button class="small-button primary" data-advance-angus="'+esc(projectId)+'" '+(action?"":"disabled")+'>'+esc(action?.label||"Aucune étape à reprendre")+'</button><button class="small-button" data-refresh-angus="'+esc(projectId)+'">↻ Actualiser le suivi</button><button class="small-button" data-page="projects">← Retour aux projets</button></div><p class="angus-execution-note">Actualiser consulte le suivi sans appel IA. Reprendre relance seulement le travail restant, sans recréer la mission. Les actions sensibles restent soumises à approbation.</p>'+(syncInfo?'<p class="angus-execution-note" role="status">'+esc(syncInfo)+'</p>':"")+
+ '<div class="angus-dashboard-actions"><button class="small-button primary" data-advance-angus="'+esc(projectId)+'" '+(action?"":"disabled")+'>'+esc(action?.label||(jobActive?"ANGUS travaille en arrière-plan…":"Aucune étape à reprendre"))+'</button><button class="small-button" data-refresh-angus="'+esc(projectId)+'">↻ Actualiser le suivi</button><button class="small-button" data-page="projects">← Retour aux projets</button></div><p class="angus-execution-note">Actualiser consulte le suivi sans appel IA. Une fois lancée, la mission continue côté ANGUS même si tu quittes cette page. Les actions sensibles restent soumises à approbation.</p>'+(jobNote?'<p class="angus-execution-note" role="status">'+esc(jobNote)+'</p>':"")+(syncInfo?'<p class="angus-execution-note" role="status">'+esc(syncInfo)+'</p>':"")+
  (executionError?'<section class="angus-execution-alert" role="alert"><b>ANGUS n’a pas pu poursuivre la mission</b><p>'+esc(executionError)+'</p><small>Le message reste affiché ici. Après correction, utilise le bouton de reprise si ANGUS l’autorise.</small></section>':"")+
  (approvalInfo?'<section class="angus-execution-alert" role="status"><b>Approbation requise par ANGUS</b><p>Étape concernée : '+esc(approvalInfo.title)+' ('+esc(approvalInfo.stepId)+').</p><p>Motif : '+esc(approvalInfo.reason)+'</p><p>Permissions demandées : '+esc(approvalInfo.permissions.join(", ")||"non précisées")+'</p><small>Cette étape reste bloquée. Les permissions sensibles ne sont pas contournées.</small></section>':"")+
  '<section class="angus-objective-card"><span class="angus-kicker">OBJECTIF DE LA MISSION</span><p>'+esc(mission.objective||"Aucun objectif détaillé.")+'</p></section>'+
@@ -241,87 +251,92 @@ function renderAngusMissionPage(projectId){
  '<section class="angus-plan-section"><div class="angus-section-heading"><div><span class="angus-kicker">JOURNAL DE BORD</span><h2>Historique</h2></div><span class="angus-count-pill">'+events.length+' événements</span></div>'+(eventHtml?'<div class="angus-event-list">'+eventHtml+'</div>':'<div class="empty-state">Aucun événement enregistré pour le moment.</div>')+'</section>';
 }
 const angusRequestsInFlight=new Set();
+function viewingAngus(projectId){
+ return !workspace.hidden&&workspace.dataset.page==="angus-mission"&&workspace.dataset.angusMissionProject===projectId;
+}
+function redrawAngus(projectId){
+ if(!viewingAngus(projectId))return;
+ const open=Array.from(workspace.querySelectorAll(".angus-step-card"),el=>el.open);
+ renderAngusMissionPage(projectId);
+ workspace.querySelectorAll(".angus-step-card").forEach((el,i)=>{if(i<open.length)el.open=open[i];});
+}
+function saveAngusSync(projectId,missionId,data){
+ const store=normalizeProjects(readStore()),saved=store.projects.find(item=>item.id===projectId);
+ if(!saved||saved.angusMissionId&&saved.angusMissionId!==missionId)return;
+ const previous=saved.angusMissionDetails;
+ // Keep the last known job when its endpoint is temporarily unavailable.
+ if(data.jobError && previous?.job)data.job=previous.job;
+ for(const step of data.mission?.steps||[]){
+  const old=previous?.mission?.steps?.find(item=>item.id===step.id);
+  if(old&&old.status!==step.status&&["completed","failed","needs_input"].includes(step.status)){
+   addHistory(saved,"angus_step_processed",(step.title||"Étape ANGUS")+" · "+(step.status==="completed"?"terminée":step.status==="failed"?"échec":"précisions nécessaires"));
+  }
+ }
+ saved.angusMissionDetails=data;
+ saved.angusLastSync=new Date().toISOString();
+ saved.angusMissionId=missionId;
+ saved.angusApprovalRequired=getAngusApprovalInfo(data);
+ delete saved.angusExecutionError;
+ saveStore(store);
+}
+function saveAngusError(projectId,message){
+ const store=normalizeProjects(readStore()),saved=store.projects.find(item=>item.id===projectId);
+ if(saved){saved.angusExecutionError=message;saveStore(store);}
+}
 async function advanceProjectWithAngus(projectId,button=null){
  const project=getProject(projectId),missionId=project?.angusMissionDetails?.mission?.id||project?.angusMissionId;
- if(!project||!missionId){notify("Aucune mission ANGUS associée à ce projet.");return;}
- if(angusRequestsInFlight.has(projectId))return;
+ const action=project&&!project.angusExecutionError&&getMissionAdvanceAction(project.angusMissionDetails?.mission,project.angusMissionDetails);
+ if(!missionId||!action||angusRequestsInFlight.has(projectId))return;
  angusRequestsInFlight.add(projectId);
- if(button){button.disabled=true;button.textContent="ANGUS travaille…";button.setAttribute("aria-busy","true");}
+ if(button){button.disabled=true;button.textContent="Envoi à ANGUS…";button.setAttribute("aria-busy","true");}
  try{
-  const result=await advanceAngusMission(missionId);
-  const data=await fetchAngusMission(missionId);
+  const result=await advanceAngusMission(missionId,action);
   const store=normalizeProjects(readStore()),saved=store.projects.find(item=>item.id===projectId);
-  if(!saved)throw new Error("Projet introuvable sur cet appareil.");
-  saved.angusMissionDetails=data;
-  saved.angusLastSync=new Date().toISOString();
-  saved.angusMissionId=missionId;
-  delete saved.angusExecutionError;
-  saved.angusApprovalRequired=getAngusApprovalInfo(data,result.nextAction||null);
-  const processed=Array.isArray(result.processedSteps)?result.processedSteps:[];
-  if(processed.length){
-   processed.forEach(item=>{
-    const step=data.mission?.steps?.find(candidate=>candidate.id===item.stepId);
-    addHistory(saved,"angus_step_processed",(step?.title||"Étape ANGUS")+" · "+(item.status==="completed"?"terminée":item.status==="needs_input"?"précisions nécessaires":"échec"));
-   });
-  }else{
-   addHistory(saved,"angus_advance_requested","ANGUS a vérifié les étapes disponibles · "+(result.outcome||"aucune étape traitée"));
-  }
-  saveStore(store);
-  renderAngusMissionPage(projectId);
-  if(processed.some(item=>item.status==="failed"))notify("Une étape reste en échec. Consulte son erreur dans le suivi.");
-  else if(processed.length)notify(processed.length+" étape(s) traitée(s) par ANGUS. Résultats actualisés.");
-  else if(result.outcome==="awaiting_approval"||result.outcome==="action_execution_required")notify("ANGUS attend une approbation pour poursuivre.");
-  else if(result.outcome==="awaiting_input")notify("ANGUS attend des précisions. Consulte l’étape concernée.");
-  else notify("ANGUS a vérifié la mission : "+(result.outcome||"aucune étape prête")+".");
- }catch(error){
-  const store=normalizeProjects(readStore()),saved=store.projects.find(item=>item.id===projectId);
-  // Une coupure du navigateur ne prouve pas l'échec côté ANGUS. Lire sans relancer.
   if(saved){
-   saved.angusExecutionError="La connexion a été interrompue. Le travail peut avoir continué côté ANGUS. Actualise le suivi sans recréer la mission.";
+   if(result.job){
+    saved.angusMissionDetails={...saved.angusMissionDetails,job:result.job,canRecover:false};
+    if(!result.alreadyActive)addHistory(saved,"angus_job_queued","Mission envoyée à ANGUS en arrière-plan");
+   }
+   delete saved.angusExecutionError;
    saveStore(store);
   }
+  redrawAngus(projectId);
+  saveAngusSync(projectId,missionId,await fetchAngusMission(missionId));
+ }catch(error){
+  saveAngusError(projectId,"Impossible de confirmer le lancement : "+(error.message||"connexion interrompue")+". Actualise le suivi avant de relancer.");
+  // A lost response is not proof of failure; never repeat a POST automatically.
   try{
    const data=await fetchAngusMission(missionId);
-   const latest=normalizeProjects(readStore()),current=latest.projects.find(item=>item.id===projectId);
-   if(current){
-    current.angusMissionDetails=data;
-    current.angusLastSync=new Date().toISOString();
-    current.angusApprovalRequired=getAngusApprovalInfo(data);
-    delete current.angusExecutionError;
-    saveStore(latest);
-   }
-   renderAngusMissionPage(projectId);
-   notify("Connexion interrompue, mais le dernier état ANGUS a été récupéré.");
-  }catch{
-   renderAngusMissionPage(projectId);
-   notify("Connexion interrompue. Actualise le suivi avant de relancer.");
-  }
- }finally{angusRequestsInFlight.delete(projectId);}
+   if(isAngusJobActive(data.job)||data.mission?.status==="completed")saveAngusSync(projectId,missionId,data);
+  }catch{}
+ }finally{angusRequestsInFlight.delete(projectId);redrawAngus(projectId);}
 }
-async function loadAngusMission(projectId,button=null){
+async function loadAngusMission(projectId,button=null,{automatic=false}={}){
  const project=getProject(projectId),missionId=project?.angusMissionId||project?.angusMissionDetails?.mission?.id||project?.angusMission?.mission?.id;
- if(!project||!missionId){notify("Aucune mission ANGUS associée à ce projet.");return;}
- if(angusRequestsInFlight.has(projectId)){notify("ANGUS travaille déjà sur cette mission.");return;}
+ if(!missionId||angusRequestsInFlight.has(projectId))return;
  angusRequestsInFlight.add(projectId);
  const originalLabel=button?.textContent||"↻ Actualiser le suivi";
  if(button){button.disabled=true;button.textContent="Actualisation en cours…";button.setAttribute("aria-busy","true");}
  try{
-  const data=await fetchAngusMission(missionId);
-  const store=normalizeProjects(readStore()),saved=store.projects.find(item=>item.id===projectId);
-  if(!saved)throw new Error("Projet introuvable sur cet appareil.");
-  saved.angusMissionDetails=data;
-  saved.angusLastSync=new Date().toISOString();
-  saved.angusMissionId=missionId;
-  saved.angusApprovalRequired=getAngusApprovalInfo(data);
-  delete saved.angusExecutionError;
-  addHistory(saved,"angus_mission_synced","Mission ANGUS actualisée dans WHAT IF LAB · "+missionId);
-  saveStore(store);renderAngusMissionPage(projectId);
-  notify("Mission, étapes et historique actualisés.");
+  saveAngusSync(projectId,missionId,await fetchAngusMission(missionId));
+  if(viewingAngus(projectId))redrawAngus(projectId);
  }catch(error){
-  if(button){button.disabled=false;button.textContent=originalLabel;button.removeAttribute("aria-busy");}
-  notify("Actualisation impossible : "+(error.message||"ANGUS ne répond pas. Les informations affichées sont conservées."));
- }finally{angusRequestsInFlight.delete(projectId);}
+  saveAngusError(projectId,"Actualisation impossible : "+(error.message||"ANGUS ne répond pas.")+" Les résultats enregistrés sont conservés.");
+  if(viewingAngus(projectId))redrawAngus(projectId);
+  else if(!automatic)notify("Actualisation impossible. Les informations enregistrées sont conservées.");
+ }finally{
+  angusRequestsInFlight.delete(projectId);
+  if(button?.isConnected){button.disabled=false;button.textContent=originalLabel;button.removeAttribute("aria-busy");}
+ }
 }
+function refreshVisibleAngus(force=false){
+ if(document.hidden||workspace.hidden||workspace.dataset.page!=="angus-mission")return;
+ const id=workspace.dataset.angusMissionProject,project=getProject(id),details=project?.angusMissionDetails;
+ if(details&&(force||isAngusJobActive(details.job)||details.mission?.steps?.some(step=>step.status==="running")))loadAngusMission(id,null,{automatic:true});
+}
+setInterval(()=>refreshVisibleAngus(),12000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshVisibleAngus(true);});
+window.addEventListener("pageshow",()=>refreshVisibleAngus(true));
 async function prepareProjectWithAngus(projectId){
  const existing=getProject(projectId);
  if(existing?.angusMissionId||existing?.angusMission?.mission?.id||existing?.angusMissionDetails?.mission?.id){return loadAngusMission(projectId);}
@@ -409,7 +424,7 @@ document.addEventListener("click",event=>{
  if(target.dataset.copyDossier){copyAngusDossier(target.dataset.copyDossier);return;}
  if(target.dataset.downloadDossier){downloadAngusDossier(target.dataset.downloadDossier);return;}
  if(target.dataset.exportDossierJson){downloadAngusDossier(target.dataset.exportDossierJson,true);return;}
- if(target.dataset.viewAngus){loadAngusMission(target.dataset.viewAngus);return;}
+ if(target.dataset.viewAngus){const id=target.dataset.viewAngus;renderAngusMissionPage(id);loadAngusMission(id);return;}
  if(target.dataset.refreshAngus){loadAngusMission(target.dataset.refreshAngus,target);return;}
  if(target.dataset.advanceAngus){advanceProjectWithAngus(target.dataset.advanceAngus,target);return;}
  if(target.dataset.researchProject){renderResearch(target.dataset.researchProject);return;}
