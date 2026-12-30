@@ -25,7 +25,7 @@ export async function prepareAngusMission(project) {
     "SUJET : " + clean(project.title, 250),
     "ACCROCHE : " + clean(project.hook || project.summary || "", 700),
     "FORMAT : " + clean(settings.format || "à déterminer", 100),
-    "DURÉE : " + (Number(settings.duration) || 60) + " secondes",
+    "DURÉE : " + (Number(settings.duration) || Number(project.durationSeconds) || 60) + " secondes",
     "PLATEFORME : " + clean(settings.platform || "TikTok / Reels / Shorts", 120),
     "STYLE : " + clean(settings.style || "mixte", 120),
     "TON : " + clean(settings.tone || "captivant", 120),

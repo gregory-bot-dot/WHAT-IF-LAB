@@ -1,17 +1,16 @@
-import {renderScenario,generateScenario} from "./scenario.js?v=7";
+import {renderScenario,generateScenario} from "./scenario.js?v=8";
 import {getFinalAngusResult,renderResultDetails,buildResultHtml,formatRawResult,resultContent} from "./angus-result.js?v=1";
 import {renderProduction,buildProductionPackage} from "./production.js?v=1";
-import {universes,ideas} from "./data.js";
+import {universes,ideas as legacyIdeas} from "./data.js";
+import {generateIdeas,titleKey} from "./idea-generator.js?v=1";
 import {searchResearch} from "./research.js";
-import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction,isAngusJobActive} from "./angus-missions.js?v=7";
+import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction,isAngusJobActive} from "./angus-missions.js?v=8";
 
-const universeGrid=document.querySelector("#universe-grid");
 const toast=document.querySelector("#toast");
 const homeContent=document.querySelector("#home-content");
 const workspace=document.querySelector("#workspace");
 let toastTimer;
-let ideaIndex=0;
-let activeUniverse="all";
+let generator={topic:"",universe:"",duration:60,busy:false,error:"",notice:""};
 let searchTerm="";
 const STORAGE_KEY="what-if-lab-v1";
 const readStore=()=>{try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||{favorites:[],projects:[]};}catch{return {favorites:[],projects:[]};}};
@@ -31,19 +30,14 @@ function normalizeProjects(store){
  return store;
 }
 const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
-const getIdea=id=>ideas.find(item=>item.id===id);
+const allIdeas=()=>[...legacyIdeas,...(readStore().generatedIdeas||[])];
+const getIdea=id=>allIdeas().find(item=>item.id===id);
+const ideaDuration=idea=>idea.durationSeconds?idea.durationSeconds+" s":idea.duration+" min";
 const universeNames=idea=>idea.universes.map(id=>universes.find(u=>u.id===id)?.name).filter(Boolean);
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),2400);}
-function renderUniverses(){universeGrid.innerHTML=universes.map(item=>`<button class="universe-card" type="button" data-universe="${item.id}"><span class="universe-icon" aria-hidden="true">${item.icon}</span><b>${item.name}</b><small>${item.description}</small></button>`).join("");}
-function showIdea(idea){
- const card=document.querySelector("#featured-idea"),tags=universeNames(idea).join(" · ");
- card.querySelector(".visual-label").textContent="QUESTION / "+idea.id.toUpperCase();
- card.querySelector(".tag").textContent=(tags+" · "+idea.format).toUpperCase();
- card.querySelector("h3").textContent=idea.title;card.querySelector("p").textContent=idea.hook;card.dataset.ideaId=idea.id;
-}
-function surprise(){ideaIndex=(ideaIndex+1)%ideas.length;showIdea(ideas[ideaIndex]);notify("Une nouvelle piste à explorer !");}
 function openWorkspace(page){
  const renderers={explore:renderExplore,ideas:renderIdeas,projects:renderProjects,history:renderHistory};
+ workspace.dataset.page=page;
  const render=renderers[page];
  if(!render)return;
  homeContent.hidden=true;workspace.hidden=false;
@@ -57,7 +51,7 @@ function showHome(){
  document.querySelectorAll(".nav-item").forEach(button=>button.classList.toggle("active",button.dataset.page==="home"));
  window.scrollTo({top:0,behavior:"smooth"});
 }
-function header(kicker,title,copy){return `<div class="workspace-head"><div><span class="eyebrow">${kicker}</span><h1>${title}</h1><p>${copy}</p></div><button class="back-button" data-page="home" type="button">← Accueil</button></div>`;}
+function header(kicker,title,copy){return `<div class="workspace-head"><div><span class="eyebrow">${esc(kicker)}</span><h1>${esc(title)}</h1><p>${esc(copy)}</p></div><button class="back-button" data-page="home" type="button">← Accueil</button></div>`;}
 function renderAngusMission(project){
  const final=getFinalAngusResult(project.angusMissionDetails?.mission);
  const result=project.angusMission;if(!result&&!final)return "";
@@ -68,20 +62,58 @@ function renderAngusMission(project){
 }
 function ideaCard(idea){
  const store=readStore(),saved=store.favorites.includes(idea.id);
- return `<article class="library-card"><span class="detail-label">${esc(universeNames(idea).join(" · "))}</span><h3>${esc(idea.title)}</h3><p>${esc(idea.hook)}</p><div class="card-meta"><span class="meta-pill">${idea.duration} min</span><span class="meta-pill">Visuel : ${esc(idea.visual)}</span><span class="meta-pill">${esc(idea.format)}</span></div><div class="card-actions"><button class="small-button primary" data-detail="${idea.id}">Voir la fiche</button><button class="small-button" data-favorite="${idea.id}">${saved?"★ Enregistrée":"☆ Garder"}</button></div></article>`;
+ return `<article class="library-card"><span class="detail-label">${esc(universeNames(idea).join(" · "))}</span><h3>${esc(idea.title)}</h3><p>${esc(idea.hook)}</p><div class="card-meta"><span class="meta-pill">${esc(ideaDuration(idea))}</span><span class="meta-pill">Visuel : ${esc(idea.visual)}</span><span class="meta-pill">${esc(idea.format)}</span></div><div class="card-actions"><button class="small-button primary" data-detail="${esc(idea.id)}">Voir la fiche</button><button class="small-button" data-favorite="${esc(idea.id)}">${saved?"★ Enregistrée":"☆ Garder"}</button></div></article>`;
 }
 function renderIdeas(){
- const store=readStore(),saved=ideas.filter(i=>store.favorites.includes(i.id));
- workspace.innerHTML=header("TON LABORATOIRE","Mes idées",saved.length+" idée(s) enregistrée(s) sur cet appareil.")+`<div class="toolbar"><input class="search-field" id="idea-search" placeholder="Rechercher une idée…" value="${esc(searchTerm)}" aria-label="Rechercher une idée"><button class="filter-button ${activeUniverse==="all"?"active":""}" data-filter="all">Toutes</button></div><div class="library-grid">${saved.length?saved.map(ideaCard).join(""):`<div class="empty-state">Ta bibliothèque est encore vide.<br>Explore les idées et appuie sur « Garder » pour les retrouver ici.</div>`}</div>`;
+ const store=readStore(),saved=allIdeas().filter(i=>store.favorites.includes(i.id)&&[i.title,i.hook].join(" ").toLowerCase().includes(searchTerm.toLowerCase()));
+ workspace.innerHTML=header("TON LABORATOIRE","Mes idées",saved.length+" idée(s) enregistrée(s) sur cet appareil.")+`<div class="toolbar"><input class="search-field" id="idea-search" placeholder="Rechercher une idée…" value="${esc(searchTerm)}" aria-label="Rechercher une idée"></div><div class="library-grid">${saved.length?saved.map(ideaCard).join(""):`<div class="empty-state">Aucune idée enregistrée ne correspond. Crée des idées ou garde tes suggestions préférées.</div>`}</div>`;
 }
 function renderExplore(){
- const filtered=ideas.filter(idea=>(activeUniverse==="all"||idea.universes.includes(activeUniverse))&&(idea.title+" "+idea.hook+" "+universeNames(idea).join(" ")).toLowerCase().includes(searchTerm.toLowerCase()));
- workspace.innerHTML=header("DÉCOUVERTE","Explorer les idées","Des premières pistes pour trouver ton prochain sujet vidéo.")+`<div class="toolbar"><input class="search-field" id="idea-search" placeholder="Rechercher un sujet…" value="${esc(searchTerm)}" aria-label="Rechercher un sujet"><button class="filter-button ${activeUniverse==="all"?"active":""}" data-filter="all">Tout</button>${universes.map(u=>`<button class="filter-button ${activeUniverse===u.id?"active":""}" data-filter="${u.id}">${u.name}</button>`).join("")}</div><div class="library-grid">${filtered.length?filtered.map(ideaCard).join(""):`<div class="empty-state">Aucune idée ne correspond à cette recherche.</div>`}</div>`;
+ const store=readStore(),generated=store.generatedIdeas||[],latest=(store.latestIdeaIds||[]).map(id=>generated.find(i=>i.id===id)).filter(Boolean);
+ const options=universes.map(u=>'<option value="'+esc(u.id)+'" '+(generator.universe===u.id?"selected":"")+'>'+esc(u.name)+'</option>').join("");
+ workspace.innerHTML=header("STUDIO D’IDÉES","Crée ton prochain sujet","Laisse ANGUS imaginer des sujets inédits ou pars de ta propre idée.")+
+ `<form id="idea-generator-form" class="generator-panel"><label for="generator-topic">Ton inspiration (facultative)</label><textarea id="generator-topic" rows="3" maxlength="350" placeholder="Ex. : un mystère de l’espace, une invention oubliée…">${esc(generator.topic)}</textarea>
+ <div class="generator-options"><label>Univers<select id="generator-universe"><option value="">Tous les univers</option>${options}</select></label><label>Durée<select id="generator-duration">${[30,60,90,120,180,300,600].map(n=>'<option value="'+n+'" '+(n===generator.duration?"selected":"")+'>'+n+' s</option>').join("")}</select></label></div>
+ <div class="generator-actions"><button class="primary-button" type="submit" ${generator.busy?"disabled":""}>${generator.busy?"ANGUS imagine…":"Générer 5 idées"}</button><button class="small-button" id="generator-surprise" type="button" ${generator.busy?"disabled":""}>Surprends-moi</button><button class="small-button" id="generator-custom" type="button">Créer mon propre sujet</button></div>
+ <p class="generator-feedback" role="status" aria-live="polite">${generator.busy?"ANGUS réfléchit. Tu peux consulter tes autres projets.":esc(generator.error||generator.notice||"Les propositions restent à vérifier lors de la recherche documentaire.")}</p></form>
+ <h2>Dernières suggestions</h2><div class="library-grid">${latest.length?latest.map(ideaCard).join(""):'<div class="empty-state">Aucune suggestion générée pour le moment.</div>'}</div>
+ ${generated.some(i=>!latest.includes(i))?'<details class="generator-history"><summary>Suggestions précédentes</summary><div class="library-grid">'+generated.filter(i=>!latest.includes(i)).map(ideaCard).join("")+'</div></details>':""}`;
+}
+function readGeneratorForm(){
+ generator.topic=document.querySelector("#generator-topic")?.value??generator.topic;
+ generator.universe=document.querySelector("#generator-universe")?.value??generator.universe;
+ generator.duration=Number(document.querySelector("#generator-duration")?.value||generator.duration);
+}
+function refreshGenerator(){if(workspace.dataset.page==="explore"&&!workspace.hidden)renderExplore();}
+async function requestIdeas(count=5,{surprise=false}={}){
+ if(generator.busy)return;
+ readGeneratorForm();
+ generator.busy=true;generator.error="";generator.notice="";refreshGenerator();
+ try{
+  const known=[...allIdeas().map(i=>i.title),...readStore().projects.map(p=>p.title)];
+  const result=await generateIdeas({topic:surprise?"":generator.topic,universe:surprise?"":generator.universe,duration:generator.duration,count,known});
+  const store=readStore(),used=new Set([...legacyIdeas,...(store.generatedIdeas||[]),...store.projects].map(i=>titleKey(i.title)));
+  const unique=result.filter(i=>!used.has(titleKey(i.title)));
+  if(!unique.length){generator.notice="Aucune proposition nouvelle. Essaie une autre inspiration.";return;}
+  store.generatedIdeas=[...unique,...(store.generatedIdeas||[])];store.latestIdeaIds=unique.map(i=>i.id);saveStore(store);
+  generator.notice=unique.length+" nouvelle(s) idée(s) sauvegardée(s).";
+ }catch(error){generator.error=error.message||"Impossible de générer les idées.";}
+ finally{if(workspace.dataset.page==="explore")readGeneratorForm();generator.busy=false;refreshGenerator();}
+}
+function createCustomIdea(){
+ readGeneratorForm();const title=generator.topic.trim().slice(0,180);
+ if(!title){generator.error="Écris ton sujet dans le champ d’inspiration.";refreshGenerator();return;}
+ const existing=allIdeas().find(i=>titleKey(i.title)===titleKey(title));
+ if(existing){generator.error="";createProject(existing.id);return;}
+ const store=readStore();
+ if(store.projects.some(p=>titleKey(p.title)===titleKey(title))){generator.error="Ce projet existe déjà.";refreshGenerator();return;}
+ const idea={id:"custom-"+crypto.randomUUID(),title,hook:title,summary:"Sujet personnel à développer avec ANGUS.",universes:generator.universe?[generator.universe]:[],duration:generator.duration/60,durationSeconds:generator.duration,visual:"À explorer",difficulty:"À évaluer",format:"Sujet libre",origin:"custom",createdAt:new Date().toISOString()};
+ try{store.generatedIdeas=[idea,...(store.generatedIdeas||[])];saveStore(store);createProject(idea.id);}catch{generator.error="Impossible de sauvegarder ce sujet sur cet appareil.";refreshGenerator();}
 }
 function renderDetail(id){
- const idea=getIdea(id);if(!idea)return renderExplore();
+ const idea=getIdea(id);if(!idea)return openWorkspace("explore");
  const tags=universeNames(idea).join(" · ");
- workspace.innerHTML=header("FICHE IDÉE","Une piste à creuser","Prends le temps d'explorer le sujet avant de lancer la production.")+`<article class="detail-panel"><span class="detail-label">${esc(tags)} · ${esc(idea.format)}</span><h2>${esc(idea.title)}</h2><p>${esc(idea.hook)}</p><p>${esc(idea.summary)}</p><div class="detail-facts"><div class="detail-fact"><b>${idea.duration} min</b><small>Durée visée</small></div><div class="detail-fact"><b>${esc(idea.visual)}</b><small>Potentiel visuel</small></div><div class="detail-fact"><b>${esc(idea.difficulty)}</b><small>Recherche</small></div></div><div class="card-actions"><button class="small-button primary" data-create-project="${idea.id}">＋ Créer un projet</button><button class="small-button" data-favorite="${idea.id}">${readStore().favorites.includes(id)?"★ Enregistrée":"☆ Garder dans mes idées"}</button><button class="small-button" data-page="explore">← Retour aux idées</button></div></article>`;
+ workspace.innerHTML=header("FICHE IDÉE","Une piste à creuser","Prends le temps d'explorer le sujet avant de lancer la production.")+`<article class="detail-panel"><span class="detail-label">${esc(tags)} · ${esc(idea.format)}</span><h2>${esc(idea.title)}</h2><p>${esc(idea.hook)}</p><p>${esc(idea.summary)}</p><div class="detail-facts"><div class="detail-fact"><b>${esc(ideaDuration(idea))}</b><small>Durée visée</small></div><div class="detail-fact"><b>${esc(idea.visual)}</b><small>Potentiel visuel</small></div><div class="detail-fact"><b>${esc(idea.difficulty)}</b><small>Recherche</small></div></div><div class="card-actions"><button class="small-button primary" data-create-project="${esc(idea.id)}">＋ Créer un projet</button><button class="small-button" data-favorite="${esc(idea.id)}">${readStore().favorites.includes(id)?"★ Enregistrée":"☆ Garder dans mes idées"}</button><button class="small-button" data-page="explore">← Retour aux idées</button></div></article>`;
 }
 function renderProjects(){
  workspace.dataset.page="projects";
@@ -198,7 +230,7 @@ function renderAngusMissionPage(projectId){
  if(!project){renderProjects();return;}
  if(!missionData?.mission){
   workspace.dataset.page="angus-mission";workspace.dataset.angusMissionProject=projectId;
-  workspace.innerHTML=header("ESPACE DE MISSION","Suivi du projet",esc(project.title))+
+  workspace.innerHTML=header("ESPACE DE MISSION","Suivi du projet",project.title)+
    '<p class="angus-execution-note" role="status">'+esc(project.angusExecutionError||"Chargement du suivi ANGUS…")+'</p><div class="angus-dashboard-actions"><button class="small-button" data-refresh-angus="'+esc(projectId)+'">↻ Actualiser le suivi</button><button class="small-button" data-page="projects">← Retour aux projets</button></div>';return;
  }
  const mission=missionData.mission,steps=Array.isArray(mission.steps)?mission.steps:[];
@@ -345,7 +377,7 @@ async function prepareProjectWithAngus(projectId){
  try{
   const store=normalizeProjects(readStore()),project=store.projects.find(item=>item.id===projectId);
   if(!project)throw new Error("Projet introuvable sur cet appareil.");
-  const result=await prepareAngusMission({...project,hook:getIdea(project.ideaId)?.hook||""});
+  const result=await prepareAngusMission({...project,hook:getIdea(project.ideaId)?.hook||project.hook||"",summary:project.summary});
   project.angusMission=result;
   delete project.angusPreparationError;
   if(result.mission?.id)project.angusMissionId=result.mission.id;
@@ -396,28 +428,27 @@ function toggleFavorite(id){
  const store=readStore(),index=store.favorites.indexOf(id);
  if(index>=0)store.favorites.splice(index,1);else store.favorites.push(id);
  saveStore(store);notify(index>=0?"Retirée de tes idées.":"Ajoutée à tes idées.");
- const page=workspace.dataset.page;if(page==="detail")renderDetail(id);else if(page==="ideas")renderIdeas();else renderExplore();
+ const page=workspace.dataset.page;if(page==="detail")renderDetail(id);else if(page==="ideas")renderIdeas();else if(page==="explore")renderExplore();
 }
 function createProject(id){
  const idea=getIdea(id);if(!idea)return;
- const store=readStore();if(store.projects.some(p=>p.ideaId===id)){notify("Ce projet existe déjà.");renderProjects();return;}
- const project={id:Date.now().toString(36),ideaId:id,title:idea.title,status:"À explorer",createdAt:new Date().toISOString(),archived:false,history:[]};addHistory(project,"project_created","Projet créé");store.projects.unshift(project);
- saveStore(store);openWorkspace("projects");notify("Projet créé et sauvegardé !");
+ const store=readStore();if(store.projects.some(p=>p.ideaId===id||titleKey(p.title)===titleKey(idea.title))){notify("Ce projet existe déjà.");renderProjects();return;}
+ const project={id:Date.now().toString(36),ideaId:id,title:idea.title,hook:idea.hook,summary:idea.summary,durationSeconds:idea.durationSeconds||60,status:"À explorer",createdAt:new Date().toISOString(),archived:false,history:[]};addHistory(project,"project_created","Projet créé");store.projects.unshift(project);
+ try{saveStore(store);}catch{if(workspace.dataset.page==="explore"){generator.error="Stockage indisponible : projet non créé.";refreshGenerator();}else notify("Stockage indisponible : projet non créé.");return;}
+ openWorkspace("projects");notify("Projet créé et sauvegardé !");
 }
 function setPage(page){
  const validPages=["home","explore","ideas","projects","history"];
  if(!validPages.includes(page))return;
  if(page==="home"){showHome();return;}
- searchTerm="";activeUniverse="all";workspace.dataset.page=page;openWorkspace(page);
+ searchTerm="";workspace.dataset.page=page;openWorkspace(page);
 }
-renderUniverses();showIdea(ideas[0]);
-document.querySelector("#surprise-button").addEventListener("click",surprise);
-document.querySelector("#open-featured").addEventListener("click",()=>{const id=document.querySelector("#featured-idea").dataset.ideaId;workspace.dataset.page="detail";homeContent.hidden=true;workspace.hidden=false;renderDetail(id);window.scrollTo({top:0,behavior:"smooth"});});
+document.querySelector("#surprise-button").addEventListener("click",()=>{setPage("explore");requestIdeas(1,{surprise:true});});
 document.addEventListener("click",event=>{
  const target=event.target.closest("[data-page],button");if(!target)return;
  if(target.dataset.page){setPage(target.dataset.page);return;}
- if(target.dataset.universe){activeUniverse=target.dataset.universe;searchTerm="";workspace.dataset.page="explore";openWorkspace("explore");return;}
- if(target.dataset.filter!==undefined){activeUniverse=target.dataset.filter;workspace.dataset.page="explore";renderExplore();return;}
+ if(target.id==="generator-surprise"){requestIdeas(1,{surprise:true});return;}
+ if(target.id==="generator-custom"){createCustomIdea();return;}
  if(target.dataset.prepareAngus){prepareProjectWithAngus(target.dataset.prepareAngus);return;}
  if(target.dataset.openDossier){renderAngusDossierPage(target.dataset.openDossier);return;}
  if(target.dataset.backMission){renderAngusMissionPage(target.dataset.backMission);window.scrollTo({top:0,behavior:"smooth"});return;}
@@ -470,8 +501,8 @@ document.addEventListener("click",event=>{
  if(target.dataset.deleteProject){const store=readStore();store.projects=store.projects.filter(p=>p.id!==target.dataset.deleteProject);saveStore(store);renderProjects();notify("Projet supprimé.");}
 });
 document.addEventListener("change",event=>{if(event.target.id==="project-import-file"){importProjectFile(event.target.files?.[0]);event.target.value="";}});
-document.addEventListener("submit",event=>{if(event.target.id==="research-form"){event.preventDefault();runResearch(workspace.dataset.researchProject);}});
-document.addEventListener("input",event=>{if(event.target.dataset.sceneField){const store=readStore(),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject),scene=project?.scenario?.scenes?.find(s=>s.id===event.target.dataset.sceneId);if(scene){scene[event.target.dataset.sceneField]=event.target.value;project.scenario.updatedAt=new Date().toISOString();saveStore(store);}}if(event.target.id==="research-notes"){const store=readStore(),project=store.projects.find(item=>item.id===workspace.dataset.researchProject);if(project){project.research={...(project.research||{}),notes:event.target.value,updatedAt:new Date().toISOString()};saveStore(store);const saved=document.querySelector("#research-saved");if(saved)saved.textContent="Notes sauvegardées";}}if(event.target.id==="idea-search"){searchTerm=event.target.value;renderExplore();const input=document.querySelector("#idea-search");input?.focus();input?.setSelectionRange(searchTerm.length,searchTerm.length);}});
+document.addEventListener("submit",event=>{if(event.target.id==="idea-generator-form"){event.preventDefault();requestIdeas();return;}if(event.target.id==="research-form"){event.preventDefault();runResearch(workspace.dataset.researchProject);}});
+document.addEventListener("input",event=>{if(event.target.dataset.sceneField){const store=readStore(),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject),scene=project?.scenario?.scenes?.find(s=>s.id===event.target.dataset.sceneId);if(scene){scene[event.target.dataset.sceneField]=event.target.value;project.scenario.updatedAt=new Date().toISOString();saveStore(store);}}if(event.target.id==="research-notes"){const store=readStore(),project=store.projects.find(item=>item.id===workspace.dataset.researchProject);if(project){project.research={...(project.research||{}),notes:event.target.value,updatedAt:new Date().toISOString()};saveStore(store);const saved=document.querySelector("#research-saved");if(saved)saved.textContent="Notes sauvegardées";}}if(event.target.id==="idea-search"){searchTerm=event.target.value;renderIdeas();const input=document.querySelector("#idea-search");input?.focus();input?.setSelectionRange(searchTerm.length,searchTerm.length);}});
 document.addEventListener("change",event=>{
  if(event.target.dataset.sceneField==="duration"){
   const store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===workspace.dataset.scenarioProject);

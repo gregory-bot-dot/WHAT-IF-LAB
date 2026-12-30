@@ -11,7 +11,7 @@ try{
  const result={content,provider:"groq",model:"openai/gpt-oss-20b",verification:{status:"passed",provider:"gemini",model:"gemini-helium",feedback:"Contrôle effectué."}};
  const project={id:"test-mission",title:"Et si la Lune disparaissait demain ?",status:"Prêt à produire",angusMissionId:"test",angusMissionDetails:{mission:{id:"test",status:"completed",title:"Et si la Lune disparaissait demain ?",objective:"Vidéo 60 s",steps:[{id:"final",title:"Vérification finale et livraison",status:"completed",result}]}},history:[]};
  const mock=`<script>
- localStorage.setItem("what-if-lab-v1",JSON.stringify({favorites:[],projects:[${JSON.stringify(project)}]}));
+ localStorage.setItem("what-if-lab-v1",JSON.stringify({favorites:["moon-001"],projects:[${JSON.stringify(project)}]}));
  window.fetch=()=>{throw Error("No external call expected")};
  Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copiedText=text;}}});
  const create=URL.createObjectURL.bind(URL);URL.createObjectURL=blob=>{window.exportBlob=blob;return create(blob)};
@@ -40,6 +40,34 @@ try{
  check(document.querySelector(".dossier-ready"),"missing completed result card");
  document.querySelector(".dossier-ready [data-open-dossier]").click();
  check(document.querySelector(".dossier-page"),"unable to reopen dossier");
+ document.querySelector('nav [data-page="ideas"]').click();
+ check(document.querySelector(".library-card").innerText.includes("Lune"),"legacy favorite missing");
+ document.querySelector('nav [data-page="explore"]').click();
+ check(document.querySelector("#idea-generator-form"),"missing generator");
+ window.ANGUS_AUTH={getIdToken:async()=>"mock-session"};
+ let calls=0;
+ window.fetch=async(url,request)=>{
+  calls++;check(url.endsWith("/api/v1/requests"),"unexpected endpoint");
+  check(request.headers.Authorization==="Bearer mock-session","missing token");
+  return Response.json({status:"success",message:JSON.stringify({ideas:[{title:"Et si la Lune avait une sœur ?",hook:"Une deuxième lune",summary:"Étudier les effets possibles",universes:["space"]}]})});
+ };
+ document.querySelector("#generator-duration").value="90";
+ document.querySelector("#idea-generator-form").requestSubmit();
+ await new Promise(resolve=>setTimeout(resolve,30));
+ check(calls===1,"unexpected generator call count");
+ check(document.querySelector(".library-card").innerText.includes("90 s"),"duration missing");
+ document.querySelector(".library-card [data-favorite]").click();
+ document.querySelector(".library-card [data-detail]").click();
+ document.querySelector("[data-create-project]").click();
+ const saved=JSON.parse(localStorage.getItem("what-if-lab-v1"));
+ check(saved.projects.length===2&&saved.projects.some(p=>p.id==="test-mission"),"original project lost");
+ check(saved.projects[0].durationSeconds===90,"duration not carried to project");
+ check(saved.generatedIdeas.length===1&&saved.favorites.length===2,"generated ideas not stored");
+ document.querySelector('nav [data-page="explore"]').click();
+ document.querySelector("#generator-topic").value="Une idée personnelle";
+ document.querySelector("#generator-custom").click();
+ check(JSON.parse(localStorage.getItem("what-if-lab-v1")).projects.some(p=>p.title==="Une idée personnelle"),"custom subject not created");
+ check(calls===1,"custom subject unexpectedly called ANGUS");
  document.body.dataset.testResult="PASS";
  })().catch(error=>document.body.dataset.testResult="FAIL "+error.message);
  </script>`;

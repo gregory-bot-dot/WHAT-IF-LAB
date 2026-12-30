@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#090d18">
   <meta name="description" content="WHAT IF LAB — laboratoire de découverte et de création de projets vidéo.">
   <title>WHAT IF LAB</title>
-  <link rel="stylesheet" href="css/style.css?v=18">
+  <link rel="stylesheet" href="css/style.css?v=19">
 </head>
 <body>
   <div class="app-shell">
@@ -30,10 +30,11 @@
       <section class="hero">
         <div class="eyebrow"><span class="pulse"></span> LABORATOIRE DE CURIOSITÉ</div>
         <h1>Et si on<br><span>explorait</span> l'impossible&nbsp;?</h1>
-        <p class="hero-copy">Des questions inattendues aux histoires qui méritent d'être racontées. Trouve ton prochain sujet vidéo.</p>
+        <p class="hero-copy">Trouve ton prochain sujet vidéo avec ANGUS et transforme-le en projet documentaire.</p>
         <button class="primary-button" id="surprise-button" type="button">
           <span aria-hidden="true">✳</span> Surprends-moi <span aria-hidden="true">↗</span>
         </button>
+        <button class="small-button" data-page="explore" type="button">Créer mes idées</button>
         <div class="hero-art" aria-hidden="true">
           <div class="orbit orbit-one"></div>
           <div class="orbit orbit-two"></div>
@@ -42,29 +43,6 @@
           <div class="spark spark-two">✧</div>
           <div class="art-caption">CURIOSITY<br>HAS NO LIMITS</div>
         </div>
-      </section>
-
-      <section class="section-block">
-        <div class="section-heading">
-          <div><span class="eyebrow">À EXPLORER</span><h2>Choisis ton univers</h2></div>
-          <span class="section-count">08 UNIVERS</span>
-        </div>
-        <div class="universe-grid" id="universe-grid"></div>
-      </section>
-
-      <section class="section-block idea-section">
-        <div class="section-heading">
-          <div><span class="eyebrow">LE DÉCLIC DU JOUR</span><h2>Une idée à creuser</h2></div>
-        </div>
-        <article class="idea-card" id="featured-idea">
-          <div class="idea-visual"><span class="visual-orbit"></span><span class="visual-core">☾</span><span class="visual-label">QUESTION Nº 001</span></div>
-          <div class="idea-content">
-            <span class="tag">ESPACE · SCIENCES · ET SI…</span>
-            <h3>Et si la Lune disparaissait demain&nbsp;?</h3>
-            <p>Les marées, les nuits, l'équilibre de la Terre… Notre monde serait-il encore le même&nbsp;?</p>
-            <button class="text-button" id="open-featured" type="button">Explorer cette idée <span>→</span></button>
-          </div>
-        </article>
       </section>
 
       <section class="section-block bottom-section">
@@ -81,7 +59,7 @@
 
     <nav class="bottom-nav" aria-label="Navigation principale">
       <button class="nav-item active" data-page="home" type="button"><span>⌂</span><small>Accueil</small></button>
-      <button class="nav-item" data-page="explore" type="button"><span>⌕</span><small>Explorer</small></button>
+      <button class="nav-item" data-page="explore" type="button"><span>⌕</span><small>Créer</small></button>
       <button class="nav-item" data-page="ideas" type="button"><span>✳</span><small>Mes idées</small></button>
       <button class="nav-item" data-page="projects" type="button"><span>▤</span><small>Projets</small></button>
       <button class="nav-item" data-page="history" type="button"><span>◷</span><small>Historique</small></button>
@@ -89,6 +67,6 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="js/angus-auth.js?v=4"></script>
-  <script type="module" src="js/app.js?v=31"></script>
+  <script type="module" src="js/app.js?v=32"></script>
 </body>
 </html>

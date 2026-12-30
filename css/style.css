@@ -352,3 +352,15 @@ h1 span{color:var(--cyan)}
  .dossier-table-cards{grid-template-columns:1fr}.dossier-heading{padding:16px}
  .angus-step-content{padding:0 12px 15px}
 }
+
+/* Studio d’idées */
+.generator-panel{display:grid;gap:14px;padding:20px;margin-bottom:26px;border:1px solid rgba(148,163,184,.25);border-radius:20px;background:#111a2b}
+.generator-panel label{display:grid;gap:7px;font-size:.9rem;font-weight:600;color:#e3e9f4;min-width:0}
+.generator-panel textarea,.generator-panel select{width:100%;min-width:0;box-sizing:border-box;padding:12px;border:1px solid #3b4860;border-radius:12px;background:#0b1220;color:#e3e9f4;font:inherit;font-size:16px}
+.generator-options{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px}
+.generator-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.generator-feedback{color:#c7d4e9;font-size:.9rem;margin:0;overflow-wrap:anywhere}
+.generator-history{margin-top:24px}.generator-history summary{cursor:pointer;padding:12px 0}
+.generator-actions button:disabled{opacity:.6;cursor:wait}
+.hero>.small-button{position:relative;z-index:2;margin:8px 0}
+@media(max-width:480px){.generator-panel{padding:14px}.generator-actions .primary-button{width:100%;justify-content:center}}

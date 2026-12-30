@@ -31,3 +31,7 @@ Le projet est développé sur la branche `main`. Il pourra être publié gratuit
 ## Recherche documentaire — dossier par axes
 
 La recherche sur la disparition de la Lune est organisée en quatre axes : gravité et marées, équilibre de l'axe terrestre, rotation et durée des journées, vie et écosystèmes. Les résultats sont classés en sources directement pertinentes, complémentaires ou à vérifier. Les classements sont indicatifs et chaque source doit être vérifiée avant utilisation.
+
+## Studio d’idées
+
+L’onglet Créer interroge ANGUS via sa route conversation authentifiée, sans nouveau fournisseur ni nouvelle permission. Les suggestions sont des pistes à vérifier, sauvegardées sur cet appareil. Les anciennes idées restent disponibles pour les favoris et projets. Un sujet libre peut être créé sans IA. La génération n’est pas une mission persistante en arrière-plan ; les missions documentaires existantes restent inchangées.
