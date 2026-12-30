@@ -44,11 +44,17 @@ try{
  check(document.querySelector(".library-card").innerText.includes("Lune"),"legacy favorite missing");
  document.querySelector('nav [data-page="explore"]').click();
  check(document.querySelector("#idea-generator-form"),"missing generator");
+ const initialTopic=document.querySelector("#generator-topic"),initialUniverse=document.querySelector("#generator-universe"),initialDuration=document.querySelector("#generator-duration");
+ initialTopic.click();check(initialTopic.isConnected,"click replaced inspiration field");initialTopic.focus();check(document.activeElement===initialTopic,"inspiration cannot receive focus");
+ initialTopic.value="Inventions réelles";initialTopic.dispatchEvent(new Event("input",{bubbles:true}));
+ initialUniverse.click();check(initialUniverse.isConnected,"click replaced universe selector");initialUniverse.value="history";initialUniverse.dispatchEvent(new Event("change",{bubbles:true}));
+ initialDuration.click();check(initialDuration.isConnected,"click replaced duration selector");
  window.ANGUS_AUTH={getIdToken:async()=>"mock-session"};
  let calls=0;
  window.fetch=async(url,request)=>{
   calls++;check(url.endsWith("/api/v1/requests"),"unexpected endpoint");
   check(request.headers.Authorization==="Bearer mock-session","missing token");
+  const prompt=JSON.parse(request.body).message;check(prompt.includes("Inventions réelles")&&prompt.includes("history")&&prompt.includes("90 secondes"),"generator lost input or selected options");
   return Response.json({status:"success",message:JSON.stringify({ideas:[{title:"Et si la Lune avait une sœur ?",hook:"Une deuxième lune",summary:"Étudier les effets possibles",universes:["space"]}]})});
  };
  document.querySelector("#generator-duration").value="90";
@@ -73,7 +79,9 @@ try{
   check(url.endsWith("/api/v1/requests"),"unexpected workshop endpoint");
   return Response.json({status:"success",message:JSON.stringify({text:"Dans ce monde imaginaire, les pierres roulent.",choices:[{title:"Le désert",description:"Un voyage"},{title:"Les étoiles",description:"Une découverte"}]})});
  };
- document.querySelector("#creative-tone").value="Humoristique et décalée";
+ const creativeTone=document.querySelector("#creative-tone"),creativeDirectives=document.querySelector("#creative-directives");
+ creativeTone.click();check(creativeTone.isConnected,"click replaced creative form");creativeDirectives.click();check(creativeDirectives.isConnected,"click replaced creative directives");
+ creativeTone.value="Humoristique et décalée";
  document.querySelector("#creative-directives").value="Un pharaon surpris";
  document.querySelector('[data-creative-action="continue"]').click();
  await new Promise(resolve=>setTimeout(resolve,30));

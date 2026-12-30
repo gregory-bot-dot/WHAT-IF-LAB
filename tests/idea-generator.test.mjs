@@ -30,3 +30,10 @@ test("erreurs et absence de connexion ne provoquent aucun nouvel appel",async()=
  await assert.rejects(generateIdeas({}, {auth:{getIdToken:async()=>null},fetchImpl:()=>assert.fail("Unexpected call")}),/Connecte/);
  await assert.rejects(generateIdeas({}, {auth:{getIdToken:async()=>"x"},fetchImpl:async()=>Response.json({status:"error",message:"Quota atteint"},{status:429})}),/Quota atteint/);
 });
+
+test("les idées privilégient des faits réels et des hypothèses plausibles",()=>{
+ const message=buildIdeasMessage({topic:"Les Romains",universe:"history",duration:90});
+ assert.match(message,/ancrés dans le monde réel/);assert.match(message,/phénomène observable/);assert.match(message,/hypothèses? plausibles?|plausibles/);assert.match(message,/Évite les objets qui parlent/);
+ const result=normalizeIdeas(raw({...idea("Les routes romaines"),realityBasis:"Des voies romaines existent encore.",hypothesis:""}));
+ assert.equal(result[0].realityBasis,"Des voies romaines existent encore.");
+});
