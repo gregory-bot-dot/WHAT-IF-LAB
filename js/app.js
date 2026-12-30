@@ -1,8 +1,9 @@
 import {renderScenario,generateScenario} from "./scenario.js?v=8";
 import {getFinalAngusResult,renderResultDetails,buildResultHtml,formatRawResult,resultContent} from "./angus-result.js?v=1";
-import {renderProduction,buildProductionPackage} from "./production.js?v=1";
+import {renderProduction,buildProductionPackage} from "./production.js?v=2";
 import {universes,ideas as legacyIdeas} from "./data.js";
-import {generateIdeas,titleKey} from "./idea-generator.js?v=1";
+import {generateIdeas,generateDiscovery,titleKey} from "./idea-generator.js?v=2";
+import {DIRECTIONS,NARRATIONS,ENDINGS,defaultDirection,normalizeDirection,normalizeEvidence,angusCreativeRequest,buildStoryMessage,normalizePassage,normalizeFinal} from "./creative-workshop.js?v=1";
 import {searchResearch} from "./research.js";
 import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction,isAngusJobActive} from "./angus-missions.js?v=9";
 
@@ -74,7 +75,7 @@ function renderExplore(){
  workspace.innerHTML=header("STUDIO D’IDÉES","Crée ton prochain sujet","Laisse ANGUS imaginer des sujets inédits ou pars de ta propre idée.")+
  `<form id="idea-generator-form" class="generator-panel"><label for="generator-topic">Ton inspiration (facultative)</label><textarea id="generator-topic" rows="3" maxlength="350" placeholder="Ex. : un mystère de l’espace, une invention oubliée…">${esc(generator.topic)}</textarea>
  <div class="generator-options"><label>Univers<select id="generator-universe"><option value="">Tous les univers</option>${options}</select></label><label>Durée<select id="generator-duration">${[30,60,90,120,180,300,600].map(n=>'<option value="'+n+'" '+(n===generator.duration?"selected":"")+'>'+n+' s</option>').join("")}</select></label></div>
- <div class="generator-actions"><button class="primary-button" type="submit" ${generator.busy?"disabled":""}>${generator.busy?"ANGUS imagine…":"Générer 5 idées"}</button><button class="small-button" id="generator-surprise" type="button" ${generator.busy?"disabled":""}>Surprends-moi</button><button class="small-button" id="generator-custom" type="button">Créer mon propre sujet</button></div>
+ <div class="generator-actions"><button class="primary-button" type="submit" ${generator.busy?"disabled":""}>${generator.busy?"ANGUS imagine…":"Générer 5 idées"}</button><button class="small-button" id="generator-surprise" type="button" ${generator.busy?"disabled":""}>Surprends-moi</button><button class="small-button" id="generator-custom" type="button">Création originale</button></div>
  <p class="generator-feedback" role="status" aria-live="polite">${generator.busy?"ANGUS réfléchit. Tu peux consulter tes autres projets.":esc(generator.error||generator.notice||"Les propositions restent à vérifier lors de la recherche documentaire.")}</p></form>
  <h2>Dernières suggestions</h2><div class="library-grid">${latest.length?latest.map(ideaCard).join(""):'<div class="empty-state">Aucune suggestion générée pour le moment.</div>'}</div>
  ${generated.some(i=>!latest.includes(i))?'<details class="generator-history"><summary>Suggestions précédentes</summary><div class="library-grid">'+generated.filter(i=>!latest.includes(i)).map(ideaCard).join("")+'</div></details>':""}`;
@@ -91,12 +92,12 @@ async function requestIdeas(count=5,{surprise=false}={}){
  generator.busy=true;generator.error="";generator.notice="";refreshGenerator();
  try{
   const known=[...allIdeas().map(i=>i.title),...readStore().projects.map(p=>p.title)];
-  const result=await generateIdeas({topic:surprise?"":generator.topic,universe:surprise?"":generator.universe,duration:generator.duration,count,known});
+  const result=await (surprise?generateDiscovery:generateIdeas)({topic:surprise?"":generator.topic,universe:surprise?"":generator.universe,duration:generator.duration,count,known});
   const store=readStore(),used=new Set([...legacyIdeas,...(store.generatedIdeas||[]),...store.projects].map(i=>titleKey(i.title)));
   const unique=result.filter(i=>!used.has(titleKey(i.title)));
   if(!unique.length){generator.notice="Aucune proposition nouvelle. Essaie une autre inspiration.";return;}
   store.generatedIdeas=[...unique,...(store.generatedIdeas||[])];store.latestIdeaIds=unique.map(i=>i.id);saveStore(store);
-  generator.notice=unique.length+" nouvelle(s) idée(s) sauvegardée(s).";
+  generator.notice=unique.length+" nouvelle(s) idée(s) sauvegardée(s)."+(surprise&&!unique[0]?.evidence?.length?" Wikipédia indisponible ou sans résultat : proposition de fiction libre.":"");
  }catch(error){generator.error=error.message||"Impossible de générer les idées.";}
  finally{if(workspace.dataset.page==="explore")readGeneratorForm();generator.busy=false;refreshGenerator();}
 }
@@ -113,12 +114,12 @@ function createCustomIdea(){
 function renderDetail(id){
  const idea=getIdea(id);if(!idea)return openWorkspace("explore");
  const tags=universeNames(idea).join(" · ");
- workspace.innerHTML=header("FICHE IDÉE","Une piste à creuser","Prends le temps d'explorer le sujet avant de lancer la production.")+`<article class="detail-panel"><span class="detail-label">${esc(tags)} · ${esc(idea.format)}</span><h2>${esc(idea.title)}</h2><p>${esc(idea.hook)}</p><p>${esc(idea.summary)}</p><div class="detail-facts"><div class="detail-fact"><b>${esc(ideaDuration(idea))}</b><small>Durée visée</small></div><div class="detail-fact"><b>${esc(idea.visual)}</b><small>Potentiel visuel</small></div><div class="detail-fact"><b>${esc(idea.difficulty)}</b><small>Recherche</small></div></div><div class="card-actions"><button class="small-button primary" data-create-project="${esc(idea.id)}">＋ Créer un projet</button><button class="small-button" data-favorite="${esc(idea.id)}">${readStore().favorites.includes(id)?"★ Enregistrée":"☆ Garder dans mes idées"}</button><button class="small-button" data-page="explore">← Retour aux idées</button></div></article>`;
+ workspace.innerHTML=header("FICHE IDÉE","Une piste à creuser","Prends le temps d'explorer le sujet avant de lancer la production.")+`<article class="detail-panel"><span class="detail-label">${esc(tags)} · ${esc(idea.format)}</span><h2>${esc(idea.title)}</h2><p>${esc(idea.hook)}</p><p>${esc(idea.summary)}</p>${evidenceHtml(idea.evidence)}<div class="detail-facts"><div class="detail-fact"><b>${esc(ideaDuration(idea))}</b><small>Durée visée</small></div><div class="detail-fact"><b>${esc(idea.visual)}</b><small>Potentiel visuel</small></div><div class="detail-fact"><b>${esc(idea.difficulty)}</b><small>Recherche</small></div></div><div class="card-actions"><button class="small-button primary" data-create-project="${esc(idea.id)}">Développer cette idée</button><button class="small-button" data-favorite="${esc(idea.id)}">${readStore().favorites.includes(id)?"★ Enregistrée":"☆ Garder dans mes idées"}</button><button class="small-button" data-page="explore">← Retour aux idées</button></div></article>`;
 }
 function renderProjects(){
  workspace.dataset.page="projects";
  const projects=normalizeProjects(readStore()).projects.filter(project=>!project.archived);
- workspace.innerHTML=header("ESPACE DE PRODUCTION","Mes projets",projects.length+" projet(s) sauvegardé(s) sur cet appareil.")+`<div class="card-actions"><button class="small-button primary" data-import-project="true">Importer un projet JSON</button><input id="project-import-file" type="file" accept=".json,application/json" hidden></div><div class="library-grid">${projects.length?projects.map(project=>{const idea=getIdea(project.ideaId);return `<article class="project-card"><span class="project-status">${esc(project.status)}</span><h3>${esc(project.title)}</h3><p>${esc(idea?.hook||"Projet personnel")}</p><label class="detail-label" for="status-${esc(project.id)}">AVANCEMENT</label><select id="status-${esc(project.id)}" data-status="${esc(project.id)}"><option ${project.status==="À explorer"?"selected":""}>À explorer</option><option ${project.status==="Recherche"?"selected":""}>Recherche</option><option ${project.status==="Scénario"?"selected":""}>Scénario</option><option ${project.status==="Storyboard"?"selected":""}>Storyboard</option><option ${project.status==="Prêt à produire"?"selected":""}>Prêt à produire</option></select>${renderAngusMission(project)}<div class="card-actions">${(project.angusMissionId||project.angusMission?.mission?.id||project.angusMissionDetails?.mission?.id)?"":`<button class="small-button primary" data-prepare-angus="${esc(project.id)}">Préparer avec ANGUS</button>`}${project.angusPreparationError?'<section class="angus-execution-alert" role="alert"><b>ANGUS n’a pas pu préparer la mission</b><p>'+esc(project.angusPreparationError)+'</p><small>Le problème reste affiché ici. Tu peux réessayer après correction.</small></section>':""}<button class="small-button" data-research-project="${esc(project.id)}">Recherche documentaire</button><button class="small-button" data-scenario-project="${esc(project.id)}">Scénario vidéo</button><button class="small-button" data-project-history="${esc(project.id)}">Historique</button><button class="small-button" data-save-version="${esc(project.id)}">Créer version</button><button class="small-button" data-show-versions="${esc(project.id)}">Versions (${(project.versions||[]).length})</button><button class="small-button" data-export-project="${esc(project.id)}">Exporter</button><button class="small-button" data-archive-project="${esc(project.id)}">Archiver</button><button class="small-button" data-detail="${esc(project.ideaId)}">Voir l'idée</button><button class="small-button" data-delete-project="${esc(project.id)}">Supprimer</button></div></article>`;}).join(""):`<div class="empty-state">Aucun projet pour le moment.<br>Ouvre une fiche idée et choisis « Créer un projet ».</div>`}</div>`;
+ workspace.innerHTML=header("ESPACE DE PRODUCTION","Mes projets",projects.length+" projet(s) sauvegardé(s) sur cet appareil.")+`<div class="card-actions"><button class="small-button primary" data-import-project="true">Importer un projet JSON</button><input id="project-import-file" type="file" accept=".json,application/json" hidden></div><div class="library-grid">${projects.length?projects.map(project=>{const idea=getIdea(project.ideaId);return `<article class="project-card"><span class="project-status">${esc(project.status)}</span><h3>${esc(project.title)}</h3><p>${esc(idea?.hook||"Projet personnel")}</p><label class="detail-label" for="status-${esc(project.id)}">AVANCEMENT</label><select id="status-${esc(project.id)}" data-status="${esc(project.id)}"><option ${project.status==="À explorer"?"selected":""}>À explorer</option><option ${project.status==="Recherche"?"selected":""}>Recherche</option><option ${project.status==="Scénario"?"selected":""}>Scénario</option><option ${project.status==="Storyboard"?"selected":""}>Storyboard</option><option ${project.status==="Prêt à produire"?"selected":""}>Prêt à produire</option></select>${renderAngusMission(project)}<div class="card-actions">${(project.angusMissionId||project.angusMission?.mission?.id||project.angusMissionDetails?.mission?.id)?"":`<button class="small-button primary" data-prepare-angus="${esc(project.id)}">Préparer avec ANGUS</button>`}${project.angusPreparationError?'<section class="angus-execution-alert" role="alert"><b>ANGUS n’a pas pu préparer la mission</b><p>'+esc(project.angusPreparationError)+'</p><small>Le problème reste affiché ici. Tu peux réessayer après correction.</small></section>':""}<button class="small-button primary" data-creative-project="${esc(project.id)}">Atelier créatif</button><button class="small-button" data-research-project="${esc(project.id)}">Recherche documentaire</button><button class="small-button" data-scenario-project="${esc(project.id)}">Scénario vidéo</button><button class="small-button" data-project-history="${esc(project.id)}">Historique</button><button class="small-button" data-save-version="${esc(project.id)}">Créer version</button><button class="small-button" data-show-versions="${esc(project.id)}">Versions (${(project.versions||[]).length})</button><button class="small-button" data-export-project="${esc(project.id)}">Exporter</button><button class="small-button" data-archive-project="${esc(project.id)}">Archiver</button><button class="small-button" data-detail="${esc(project.ideaId)}">Voir l'idée</button><button class="small-button" data-delete-project="${esc(project.id)}">Supprimer</button></div></article>`;}).join(""):`<div class="empty-state">Aucun projet pour le moment.<br>Ouvre une fiche idée et choisis « Créer un projet ».</div>`}</div>`;
 }
 
 function importProjectFile(file){
@@ -171,6 +172,39 @@ function renderHistory(projectId=null){
  const archived=projects.filter(project=>project.archived);
  const archiveCards=archived.map(project=>"<article class=\"project-card\"><h3>"+esc(project.title)+"</h3><button class=\"small-button primary\" data-restore-project=\""+esc(project.id)+"\">Restaurer</button><button class=\"small-button\" data-project-history=\""+esc(project.id)+"\">Historique</button></article>").join("");
  workspace.innerHTML=header("HISTORIQUE",""+title,events.length+" événement(s) enregistré(s).")+(projectId?"":"<h2>Archives</h2>"+(archiveCards||"<p>Aucun projet archivé.</p>"))+"<div class=\"history-list\">"+(entries||"<p>Aucun événement enregistré.</p>")+"</div><button class=\"small-button\" data-page=\"projects\">Retour aux projets</button>";
+}
+const creativeBusy=new Set(),creativeErrors=new Map();
+function evidenceHtml(raw){
+ const sources=normalizeEvidence(raw);return sources.length?'<details class="generator-history"><summary>Inspiration encyclopédique · '+sources.length+' source(s)</summary>'+sources.map(s=>'<article class="library-card"><a href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer">'+esc(s.title)+'</a><p>'+esc(s.content)+'</p><small>'+esc(s.attribution)+' · '+esc(s.license)+'</small></article>').join("")+'<p>Ces extraits sont des pistes, pas une validation scientifique.</p></details>':"";
+}
+function renderCreative(id){
+ const project=getProject(id);if(!project)return openWorkspace("projects");
+ workspace.hidden=false;homeContent.hidden=true;workspace.dataset.page="creative";workspace.dataset.creativeProject=id;
+ const c=project.creative||{},d=normalizeDirection(c.direction),chapters=c.chapters||[],last=chapters.at(-1),busy=creativeBusy.has(id);
+ const opts=(values,selected)=>values.map(v=>'<option '+(selected===v?"selected":"")+'>'+esc(v)+'</option>').join("");
+ workspace.innerHTML=header("ATELIER CRÉATIF",project.title,"Choisis la direction, puis façonne ton histoire avec ANGUS.")+evidenceHtml(project.evidence)+
+ '<form id="creative-form" class="generator-panel"><label>Direction<select id="creative-tone">'+opts(DIRECTIONS,d.tone)+'</select></label><label>Narration<select id="creative-narration">'+opts(NARRATIONS,d.narration)+'</select></label><label>Fin<select id="creative-ending">'+opts(ENDINGS,d.ending)+'</select></label><label>Directives personnelles<textarea id="creative-directives" rows="3" maxlength="1000">'+esc(d.directives)+'</textarea></label><small>Mode réalisateur : écris passage par passage. Mode automatique : prépare directement le dossier.</small><div class="generator-actions"><button type="button" class="primary-button" data-creative-action="continue" '+(busy?"disabled":"")+'>'+ (last?"Continuer":"Commencer l’histoire")+'</button><button type="button" class="small-button" data-creative-action="final" '+(busy?"disabled":"")+'>'+ (last?"Finaliser script + storyboard":"Mode automatique")+'</button>'+(last?'<button type="button" class="small-button" data-creative-action="rewrite" '+(busy?"disabled":"")+'>Réécrire le dernier passage</button>':"")+'</div><p role="status" class="generator-feedback">'+esc(busy?"ANGUS écrit…":creativeErrors.get(id)||"Brouillon créatif, à vérifier avant publication.")+'</p></form>'+
+ chapters.map((chapter,i)=>'<article class="library-card"><small>Passage '+(i+1)+'</small><p style="white-space:pre-wrap">'+esc(chapter.text)+'</p></article>').join("")+
+ (last?'<h2>Quelle direction pour la suite ?</h2><div class="library-grid">'+last.choices.map((choice,i)=>'<article class="library-card"><h3>'+esc(choice.title)+'</h3><p>'+esc(choice.description)+'</p><button class="small-button primary" data-creative-choice="'+i+'" '+(busy?"disabled":"")+'>Choisir cette suite</button></article>').join("")+'</div>':"")+
+ '<div class="card-actions">'+(project.scenario?'<button class="small-button primary" data-scenario-project="'+esc(id)+'">Voir le storyboard</button><button class="small-button" data-creative-production="'+esc(id)+'">Dossier de production</button>':"")+'<button class="small-button" data-show-versions="'+esc(id)+'">Versions</button><button class="small-button" data-page="projects">Retour aux projets</button></div>';
+}
+async function runCreative(action,choiceIndex){
+ const id=workspace.dataset.creativeProject;if(!id||creativeBusy.has(id))return;
+ let store=normalizeProjects(readStore()),project=store.projects.find(p=>p.id===id);if(!project)return;
+ const direction=normalizeDirection({tone:document.querySelector("#creative-tone")?.value,narration:document.querySelector("#creative-narration")?.value,ending:document.querySelector("#creative-ending")?.value,directives:document.querySelector("#creative-directives")?.value});
+ const previous=project.creative||{},choice=previous.chapters?.at(-1)?.choices?.[choiceIndex],directive=choice?choice.title+" : "+choice.description:"";
+ try{project.creative={...previous,direction,chapters:previous.chapters||[]};saveStore(store);}catch{creativeErrors.set(id,"Stockage indisponible.");renderCreative(id);return;}
+ creativeBusy.add(id);creativeErrors.delete(id);renderCreative(id);
+ try{
+  const data=await angusCreativeRequest(buildStoryMessage(project,direction,action,directive));
+  const result=action==="final"?normalizeFinal(data.message,project,direction):normalizePassage(data.message);
+  store=normalizeProjects(readStore());const saved=store.projects.find(p=>p.id===id);if(!saved)return;
+  createProjectVersion(saved,"Avant "+(action==="final"?"finalisation":action==="rewrite"?"réécriture":"nouveau passage"));
+  if(action==="final"){saved.scenario=result;saved.status="Storyboard";}
+  else{const chapters=[...(saved.creative?.chapters||[])];if(action==="rewrite"&&chapters.length)chapters.pop();chapters.push({...result,direction,choice:directive,date:new Date().toISOString()});saved.creative={...saved.creative,direction,chapters};}
+  addHistory(saved,"creative_"+action,directive||("Atelier créatif : "+action));saveStore(store);
+ }catch(e){creativeErrors.set(id,e.message||"ANGUS indisponible.");}
+ finally{creativeBusy.delete(id);if(workspace.dataset.page==="creative"&&workspace.dataset.creativeProject===id)renderCreative(id);}
 }
 function renderScenarioPage(projectId){const project=getProject(projectId);if(!project){renderProjects();return;}workspace.dataset.page="scenario";workspace.dataset.scenarioProject=projectId;workspace.innerHTML=header("ATELIER DE CRÉATION","Scénario vidéo","Transforme ton dossier documentaire en script et storyboard.")+renderScenario(project);}
 function renderProductionPage(projectId){const project=getProject(projectId);if(!project?.scenario){renderScenarioPage(projectId);return;}workspace.dataset.page="production";workspace.dataset.scenarioProject=projectId;workspace.innerHTML=header("ATELIER DE CRÉATION","Dossier de production","Brief de fabrication structuré pour VIDEO-STUDIO.")+renderProduction(project);}
@@ -433,9 +467,9 @@ function toggleFavorite(id){
 function createProject(id){
  const idea=getIdea(id);if(!idea)return;
  const store=readStore();if(store.projects.some(p=>p.ideaId===id||titleKey(p.title)===titleKey(idea.title))){notify("Ce projet existe déjà.");renderProjects();return;}
- const project={id:Date.now().toString(36),ideaId:id,title:idea.title,hook:idea.hook,summary:idea.summary,durationSeconds:idea.durationSeconds||60,status:"À explorer",createdAt:new Date().toISOString(),archived:false,history:[]};addHistory(project,"project_created","Projet créé");store.projects.unshift(project);
+ const project={id:Date.now().toString(36),ideaId:id,title:idea.title,hook:idea.hook,summary:idea.summary,durationSeconds:idea.durationSeconds||60,evidence:normalizeEvidence(idea.evidence),status:"À explorer",createdAt:new Date().toISOString(),archived:false,history:[]};addHistory(project,"project_created","Projet créé");store.projects.unshift(project);
  try{saveStore(store);}catch{if(workspace.dataset.page==="explore"){generator.error="Stockage indisponible : projet non créé.";refreshGenerator();}else notify("Stockage indisponible : projet non créé.");return;}
- openWorkspace("projects");notify("Projet créé et sauvegardé !");
+ openWorkspace("projects");renderCreative(project.id);
 }
 function setPage(page){
  const validPages=["home","explore","ideas","projects","history"];
@@ -447,6 +481,10 @@ document.querySelector("#surprise-button").addEventListener("click",()=>{setPage
 document.addEventListener("click",event=>{
  const target=event.target.closest("[data-page],button");if(!target)return;
  if(target.dataset.page){setPage(target.dataset.page);return;}
+ if(target.dataset.creativeProject){renderCreative(target.dataset.creativeProject);return;}
+ if(target.dataset.creativeAction){runCreative(target.dataset.creativeAction);return;}
+ if(target.dataset.creativeChoice!==undefined){runCreative("continue",Number(target.dataset.creativeChoice));return;}
+ if(target.dataset.creativeProduction){renderProductionPage(target.dataset.creativeProduction);return;}
  if(target.id==="generator-surprise"){requestIdeas(1,{surprise:true});return;}
  if(target.id==="generator-custom"){createCustomIdea();return;}
  if(target.dataset.prepareAngus){prepareProjectWithAngus(target.dataset.prepareAngus);return;}

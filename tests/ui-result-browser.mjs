@@ -68,6 +68,22 @@ try{
  document.querySelector("#generator-custom").click();
  check(JSON.parse(localStorage.getItem("what-if-lab-v1")).projects.some(p=>p.title==="Une idée personnelle"),"custom subject not created");
  check(calls===1,"custom subject unexpectedly called ANGUS");
+ check(document.querySelector("#creative-form"),"missing creative workshop");
+ window.fetch=async(url,request)=>{
+  check(url.endsWith("/api/v1/requests"),"unexpected workshop endpoint");
+  return Response.json({status:"success",message:JSON.stringify({text:"Dans ce monde imaginaire, les pierres roulent.",choices:[{title:"Le désert",description:"Un voyage"},{title:"Les étoiles",description:"Une découverte"}]})});
+ };
+ document.querySelector("#creative-tone").value="Humoristique et décalée";
+ document.querySelector("#creative-directives").value="Un pharaon surpris";
+ document.querySelector('[data-creative-action="continue"]').click();
+ await new Promise(resolve=>setTimeout(resolve,30));
+ check(document.querySelectorAll("[data-creative-choice]").length===2,"missing next choices");
+ document.querySelector("[data-creative-choice]").click();
+ await new Promise(resolve=>setTimeout(resolve,30));
+ const creative=JSON.parse(localStorage.getItem("what-if-lab-v1")).projects.find(p=>p.title==="Une idée personnelle");
+ check(creative.creative.chapters.length===2,"creative passages not preserved");
+ check(creative.creative.chapters[1].choice.includes("Le désert"),"selected direction not preserved");
+ check(creative.versions.length>=2,"creative versions missing");
  document.body.dataset.testResult="PASS";
  })().catch(error=>document.body.dataset.testResult="FAIL "+error.message);
  </script>`;

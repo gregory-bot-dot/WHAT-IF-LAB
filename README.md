@@ -35,3 +35,7 @@ La recherche sur la disparition de la Lune est organisée en quatre axes : gravi
 ## Studio d’idées
 
 L’onglet Créer interroge ANGUS via sa route conversation authentifiée, sans nouveau fournisseur ni nouvelle permission. Les suggestions sont des pistes à vérifier, sauvegardées sur cet appareil. Les anciennes idées restent disponibles pour les favoris et projets. Un sujet libre peut être créé sans IA. La génération n’est pas une mission persistante en arrière-plan ; les missions documentaires existantes restent inchangées.
+
+## Atelier créatif
+
+Surprends-moi utilise la découverte encyclopédique via ANGUS lorsque Wikipédia est autorisé dans AI HUB ; une fiction libre reste possible si les preuves ne sont pas retournées. Création originale, choix de direction, passages successifs, réécriture, versions automatiques, finalisation en scénario structuré et export JSON. Les faits restent à vérifier et aucune publication n’est automatique. Les générations courtes sont des requêtes conversationnelles et non des tâches persistantes.

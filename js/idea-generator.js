@@ -1,3 +1,4 @@
+import {angusCreativeRequest,normalizeEvidence} from "./creative-workshop.js?v=1";
 // Brainstorming only, using the existing authenticated ANGUS request route.
 export const IDEAS_API="https://angus-api.pasquet-gregory.workers.dev/api/v1/requests";
 const clean=(value,max=300)=>typeof value==="string"?value.trim().replace(/\s+/g," ").slice(0,max):"";
@@ -42,4 +43,15 @@ export async function generateIdeas(options,{auth=globalThis.ANGUS_AUTH,fetchImp
   return normalizeIdeas(data.message,options);
  }catch(error){if(error.name==="AbortError")throw new Error("ANGUS met trop de temps à répondre. Réessaie plus tard.");throw error;}
  finally{clearTimeout(timer);}
+}
+
+const discoveryTopics=["Lune et marées","Égypte ancienne architecture","Volcanisme","Océans","Navigation antique","Électricité","Dinosaures","Forêts","Exploration spatiale","Évolution humaine","Inventions antiques","Météorites"];
+export async function generateDiscovery(options={},dependencies={}){
+ const seed=discoveryTopics[Math.floor(Math.random()*discoveryTopics.length)];
+ const prompt=["WHAT_IF_LAB_DISCOVERY_V1","À partir des résultats encyclopédiques réellement disponibles, propose une seule histoire originale. Un fait réel sert d’inspiration, le reste peut être fictionnel. Si les données sont absentes, propose une fiction libre et ne prétends pas avoir vérifié de faits.",
+ buildIdeasMessage({...options,count:1,topic:seed}).replace("Aucune action, aucun outil externe, aucune recherche web : il s’agit seulement de propositions non vérifiées.","Aucune action externe ; utilise uniquement le contexte documentaire transmis. Les propositions restent à vérifier."),
+ "Wikipedia sur "+seed].join("\n");
+ const data=await angusCreativeRequest(prompt,dependencies);
+ const evidence=normalizeEvidence(data.metadata?.creativeEvidence);
+ return normalizeIdeas(data.message,{...options,count:1}).map(i=>({...i,evidence,discoveryTopic:seed,origin:evidence.length?"angus-discovery":"angus-fiction"}));
 }
