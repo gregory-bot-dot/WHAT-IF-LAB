@@ -5,7 +5,7 @@ import {universes,ideas as legacyIdeas} from "./data.js";
 import {generateIdeas,generateDiscovery,titleKey} from "./idea-generator.js?v=3";
 import {DIRECTIONS,NARRATIONS,ENDINGS,defaultDirection,normalizeDirection,normalizeEvidence,angusCreativeRequest,buildStoryMessage,normalizePassage,normalizeFinal} from "./creative-workshop.js?v=1";
 import {searchResearch} from "./research.js";
-import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction,isAngusJobActive} from "./angus-missions.js?v=9";
+import {prepareAngusMission,fetchAngusMission,advanceAngusMission,getMissionAdvanceAction,isAngusJobActive} from "./angus-missions.js?v=10";
 
 const toast=document.querySelector("#toast");
 const homeContent=document.querySelector("#home-content");

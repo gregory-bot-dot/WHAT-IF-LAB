@@ -133,3 +133,24 @@ test("la recherche documentaire en échec de citation peut être reprise seule",
   mission.steps[0].status="failed";
   assert.equal(getMissionAdvanceAction(mission),null);
 });
+
+test("le script en échec de citation peut être repris sans rejouer la recherche",async t=>{
+  const mission={id:"mission-script",status:"failed",steps:[
+    {id:"research",status:"completed",requiredPermissions:["prepare"],dependsOn:[]},
+    {id:"script",title:"Création du contenu",description:"Script de 30 s et storyboard de 4 séquences",status:"failed",requiredPermissions:["prepare"],toolIds:["web.search"],dependsOn:["research"],error:"Vérification refusée : Le résultat contient une référence de source inconnue."},
+    {id:"final",status:"pending",requiredPermissions:["prepare"],dependsOn:["script"]}
+  ]};
+  const action=getMissionAdvanceAction(mission);
+  assert.equal(action.kind,"revision");assert.equal(action.retryStepId,"script");
+  globalThis.window={ANGUS_AUTH:{getIdToken:async()=>"firebase-token"}};
+  t.mock.method(globalThis,"fetch",async(url,opts)=>{
+    assert.equal(url,base+"/mission-script/job");assert.deepEqual(JSON.parse(opts.body),{retryStepId:"script"});
+    return Response.json({status:"success",job:{status:"queued"}},{status:202});
+  });
+  await advanceAngusMission(mission.id,action);
+  mission.steps[1].requiredPermissions=["modify"];
+  assert.equal(getMissionAdvanceAction(mission),null);
+  mission.steps[1].requiredPermissions=["prepare"];
+  mission.steps[0].status="failed";
+  assert.equal(getMissionAdvanceAction(mission),null);
+});
